@@ -243,6 +243,25 @@ data:
   <img src="docs/images/journal-groupexa.png" alt="Onglet Journal des changements dans le panneau Groupexa 0.4.0" width="100%">
 </p>
 
+## 🚀 Nouveautés 0.5.0 : Accueil, modèles, tableau de bord par défaut, frise/zones & invitations
+
+- **Onglet Accueil** : tuiles par groupe (couleur, icône, présents/total + avatars, horaires / prochaine bascule, expiration invité, nombre d'alertes Réparations) et courbe SVG maison des présences sur **24 h / 7 j** (via recorder, repli gracieux si absent).
+- **Glisser-déposer, recherche & filtres** : glissez un membre d'un groupe à l'autre (souris + tactile via Pointer Events) ou utilisez le menu accessible « Déplacer vers… », avec recherche globale et filtres (*Tous / Gérés / Non gérés*).
+- **Assistant avec 12 modèles (propositions uniquement)** : *Famille, Amis, Voisin, Docteur, Femme de ménage, Infirmière, Jardinier, Invité*, plus *Tablettes, Voiture, Comptes techniques (MQTT…)* et *Créer un groupe personnalisé*. Détecte les comptes existants correspondants et les propose pré-cochés — rien n'est jamais créé automatiquement sans validation.
+- **Tableau de bord par défaut par groupe & priorité** : définit côté serveur `core.default_panel` pour les membres non administrateurs (priorité configurable, sauvegarde/restauration, administrateurs jamais touchés). *Limite Home Assistant 2026 : le thème (`selectedTheme`) est stocké uniquement dans le `localStorage` de chaque navigateur et non côté serveur par utilisateur — Groupexa ne peut donc pas imposer de thème par groupe.*
+- **Carte Lovelace `timeline` et `zones`** : frise du jour des arrivées/départs (via l'API standard `history/period`, accessible aux non-administrateurs sans WS admin) et regroupement par zone actuelle (`person.*` / `zone.*`).
+- **Règles groupées & liens d'invitation sécurisés** : modification multi-groupes avec aperçu et confirmation ; liens d'invitation à usage unique (admin uniquement, jeton 256 bits stocké haché SHA-256, expiration courte défaut 48 h, révocation immédiate, vue HTTP rate-limitée HTTP 429, compte créé strictement non administrateur `system-users`, désactivé ou supprimé à l'expiration du groupe invité, zéro fuite du jeton dans les logs).
+
+<p align="center">
+  <img src="docs/images/panel-home-v050.png" alt="Onglet Accueil Groupexa 0.5.0 avec tuiles et courbe SVG des présences" width="100%">
+</p>
+<p align="center">
+  <img src="docs/images/panel-wizard-v050.png" alt="Assistant de création Groupexa 0.5.0 avec 12 modèles et suggestions automatiques" width="100%">
+</p>
+<p align="center">
+  <img src="docs/images/card-timeline-zones-v050.png" alt="Carte Groupexa 0.5.0 en modes frise du jour (timeline) et zones" width="100%">
+</p>
+
 ## 🧪 Développement
 
 Les tests vérifient notamment que `translations/fr.json` et `translations/en.json` contiennent exactement les mêmes clés que `strings.json`, ainsi que la parité FR/EN de `frontend/translations.json`.

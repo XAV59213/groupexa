@@ -51,11 +51,14 @@ from .const import (
     BACKUP_DIR,
     BACKUP_KEEP,
     CONF_COLOR,
+    CONF_DEFAULT_PANEL,
+    CONF_DEFAULT_PANEL_MANAGED,
     CONF_GUEST,
     CONF_ICON,
     CONF_ITEMS,
     CONF_NOTIFICATIONS,
     CONF_PERSONS,
+    CONF_PRIORITY,
     CONF_SCHEDULE,
     CONF_SIDEBAR_MANAGED,
     CONF_SIDEBAR_PANELS,
@@ -64,6 +67,7 @@ from .const import (
     DEFAULT_COLOR,
     DEFAULT_DASHBOARD,
     DEFAULT_ICON,
+    DEFAULT_PRIORITY,
     DOMAIN,
     EVENT_GROUP_ACTIVATED,
     EVENT_GROUP_DEACTIVATED,
@@ -72,6 +76,7 @@ from .const import (
     STORAGE_VERSION,
     VIEW_SEP,
 )
+from .invite import InviteManager
 from .item_identity import (
     index_view_items,
     is_legacy_index_item_key,
@@ -91,6 +96,7 @@ from .schedule import (
     parse_guest_expiry,
 )
 from .sidebar_sync import SidebarSync, list_sidebar_panels
+from .user_prefs_sync import UserPrefsSync
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -268,6 +274,9 @@ def entry_settings(entry: ConfigEntry) -> dict[str, Any]:
         CONF_SIDEBAR_PANELS: list(
             dict.fromkeys(str(p) for p in (merged.get(CONF_SIDEBAR_PANELS) or []) if p)
         ),
+        CONF_DEFAULT_PANEL_MANAGED: bool(merged.get(CONF_DEFAULT_PANEL_MANAGED, False)),
+        CONF_DEFAULT_PANEL: str(merged.get(CONF_DEFAULT_PANEL) or "").strip(),
+        CONF_PRIORITY: int(merged.get(CONF_PRIORITY, DEFAULT_PRIORITY)),
         CONF_COLOR: _normalize_color(merged.get(CONF_COLOR)),
         CONF_ICON: _normalize_icon(merged.get(CONF_ICON)),
         CONF_SCHEDULE: normalize_schedule(merged.get(CONF_SCHEDULE)),
@@ -305,6 +314,8 @@ class LovelaceSync:
         self.last_result: dict[str, Any] = {}
         self.last_missing_items: set[str] = set()
         self.sidebar = SidebarSync(hass)
+        self.user_prefs = UserPrefsSync(hass)
+        self.invites = InviteManager(hass)
         self.audit = AuditLogger(hass)
         self._unsub_schedule: CALLBACK_TYPE | None = None
         self._last_active_state: dict[str, bool] = {}
@@ -1050,6 +1061,9 @@ class LovelaceSync:
                         token = (entry.entry_id, str(guest.get("expires_at") or ""))
                         if token not in self._handled_guest_expiries:
                             self._handled_guest_expiries.add(token)
+                            await self.invites.async_cleanup_group_guests(
+                                entry.entry_id
+                            )
                             await self.audit.async_log(
                                 "guest_expired_deactivated",
                                 entry.title,
@@ -1066,6 +1080,7 @@ class LovelaceSync:
 
         for entry in expired_to_delete:
             guest = entry_settings(entry)[CONF_GUEST]
+            await self.invites.async_cleanup_group_guests(entry.entry_id)
             await self.audit.async_log(
                 "guest_expired_deleted",
                 entry.title,
@@ -1345,6 +1360,12 @@ class LovelaceSync:
         )
         result["sidebar"] = sidebar_result
         result["backups"].extend(sidebar_result["backups"])
+
+        user_prefs_result = await self.user_prefs.async_sync(
+            self.active_group_entries(now=now), self.resolve_user_ids
+        )
+        result["user_prefs"] = user_prefs_result
+        result["backups"].extend(user_prefs_result["backups"])
 
         for entry in self.group_entries():
             now_active = self.is_entry_active(entry, now=now)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Final
 
 DOMAIN: Final = "groupexa"
-VERSION: Final = "0.4.0"
+VERSION: Final = "0.5.0"
 
 CONF_NAME: Final = "name"
 CONF_USERS: Final = "users"
@@ -14,6 +14,9 @@ CONF_VIEWS: Final = "views"
 CONF_ITEMS: Final = "items"
 CONF_SIDEBAR_MANAGED: Final = "sidebar_managed"
 CONF_SIDEBAR_PANELS: Final = "sidebar_panels"
+CONF_DEFAULT_PANEL_MANAGED: Final = "default_panel_managed"
+CONF_DEFAULT_PANEL: Final = "default_panel"
+CONF_PRIORITY: Final = "priority"
 CONF_COLOR: Final = "color"
 CONF_ICON: Final = "icon"
 CONF_SCHEDULE: Final = "schedule"
@@ -24,6 +27,7 @@ CONF_MEMBER: Final = "member"
 
 DEFAULT_COLOR: Final = "#03a9f4"
 DEFAULT_ICON: Final = "mdi:account-group"
+DEFAULT_PRIORITY: Final = 100
 
 # Source dédiée au config flow programmatique lancé depuis le panneau latéral.
 SOURCE_PANEL: Final = "panel"
@@ -71,15 +75,25 @@ CARD_FILENAME: Final = "groupexa-card.js"
 # Signaux dispatcher internes
 SIGNAL_SCHEDULE_UPDATED: Final = f"{DOMAIN}_schedule_updated"
 
-# Stockage interne (visibilité d'origine des vues, cartes/sections, sidebars et journal)
+# Stockage interne
 STORAGE_KEY: Final = f"{DOMAIN}.originals"
 SIDEBAR_STORAGE_KEY: Final = f"{DOMAIN}.sidebar_originals"
+USER_PREFS_STORAGE_KEY: Final = f"{DOMAIN}.user_prefs_originals"
 AUDIT_STORAGE_KEY: Final = f"{DOMAIN}.audit_log"
+INVITES_STORAGE_KEY: Final = f"{DOMAIN}.invites"
 AUDIT_MAX_ENTRIES: Final = 500
 STORAGE_VERSION: Final = 1
 
-# Clé utilisée par le composant frontend pour les préférences du menu latéral
+# Clés frontend.user_data_<user_id>
 FRONTEND_SIDEBAR_KEY: Final = "sidebar"
+FRONTEND_CORE_KEY: Final = "core"
+
+# Invitations sécurisées
+INVITE_URL_PREFIX: Final = "/api/groupexa/invite"
+INVITE_DEFAULT_TTL_HOURS: Final = 48
+INVITE_MAX_TTL_HOURS: Final = 168
+INVITE_RATE_LIMIT_MAX: Final = 10
+INVITE_RATE_LIMIT_WINDOW_S: Final = 900
 
 # Dossier de sauvegarde avant écriture (dans le dossier config)
 BACKUP_DIR: Final = f"{DOMAIN}_backups"

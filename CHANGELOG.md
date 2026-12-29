@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+- **Accueil du panneau** : nouvel onglet par défaut « Accueil » avec une tuile par groupe (couleur, icône, présents/total + avatars, horaire / prochaine bascule, expiration invité, nombre d'alertes Réparations liées), raccourcis rapides et courbe SVG maison des présences sur **24 h / 7 j** (via `groupexa/history` / recorder, repli gracieux si recorder absent).
+- **Glisser-déposer, recherche et filtres** : glisser-déposer tactile et souris (Pointer Events) pour déplacer un membre d'un groupe à l'autre ou vers la zone « Retirer », doublé d'un menu accessible « Déplacer vers… » (`groupexa/member/move`), plus recherche globale et filtres (*Tous / Gérés / Non gérés*).
+- **Assistant avec modèles (propositions uniquement)** : assistant pas-à-pas en 3 étapes qui **ne crée rien automatiquement** et propose 12 modèles traduits FR/EN (*Famille, Amis, Voisin, Docteur, Femme de ménage, Infirmière, Jardinier, Invité*, plus les modèles techniques *Tablettes, Voiture, Comptes techniques (MQTT…)* et *Créer un groupe personnalisé*). Détection automatique des comptes correspondants (ex. `mqtt`, `tablette`, `voiture`) pré-cochés en suggestion avant récapitulatif et validation.
+- **Tableau de bord par défaut par groupe & priorité** : gestion côté serveur de `core.default_panel` dans `.storage/frontend.user_data_<user_id>` (`user_prefs_sync.py`) avec priorité configurable par groupe, sauvegarde/restauration de l'état d'origine, respect des horaires et exclusion stricte des administrateurs. Limite HA documentée honnêtement : le thème (`selectedTheme`) reste dans le `localStorage` de chaque navigateur et n'est pas stocké côté serveur par utilisateur.
+- **Carte Lovelace : modes `timeline` et `zones`** : `custom:groupexa-card` ajoute la **frise du jour** (arrivées/départs via l'API standard `history/period`, utilisable par les non-administrateurs sans WS admin) et la vue **zones** (Maison, Travail, École, Absent… d'après `person.*` et `zone.*`). Éditeur visuel mis à jour.
+- **Règles groupées et liens d'invitation sécurisés** :
+  - `groupexa/bulk/apply` : appliquer une règle (vues, cartes/sections, menu latéral, tableau de bord par défaut) à plusieurs groupes d'un coup avec aperçu (`dry_run`), confirmation et journalisation.
+  - Liens d'invitation pour le mode invité (`invite.py`) : générés uniquement par un admin, jeton aléatoire 256 bits (`secrets.token_urlsafe(32)`) stocké uniquement **haché SHA-256**, usage unique atomique, expiration courte configurable (défaut 48 h, max 7 j), révocation immédiate, vue HTTP publique `/api/groupexa/invite/{token}` rate-limitée (10 req / 15 min → HTTP 429), création d'un utilisateur HA **non administrateur** (`system-users`, option `local_only`, politique mot de passe ≥ 10 car. lettre + chiffre), désactivation (ou suppression optionnelle) à l'expiration du groupe invité, zéro fuite du jeton dans les logs.
+
 ## 0.4.0
 
 - **Repérage stable des cartes et sections** : empreintes de contenu déterministes (`sfp:` / `cfp:`, hors `visibility`, sans clé propriétaire dans le YAML Lovelace), migration automatique des clés d'index 0.3.0, réconciliation tolérante après réordonnancement/insertion/modification mineure, et signalement des éléments introuvables dans le panneau et Réparations.

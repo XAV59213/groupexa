@@ -20,10 +20,13 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_COLOR,
+    CONF_DEFAULT_PANEL,
+    CONF_DEFAULT_PANEL_MANAGED,
     CONF_ICON,
     CONF_ITEMS,
     CONF_NAME,
     CONF_PERSONS,
+    CONF_PRIORITY,
     CONF_SCHEDULE,
     CONF_SIDEBAR_MANAGED,
     CONF_SIDEBAR_PANELS,
@@ -31,6 +34,7 @@ from .const import (
     CONF_VIEWS,
     DEFAULT_COLOR,
     DEFAULT_ICON,
+    DEFAULT_PRIORITY,
     DOMAIN,
 )
 from .localization import async_get_labels
@@ -135,6 +139,11 @@ class GroupexaConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_SIDEBAR_PANELS: list(
                     dict.fromkeys(data.get(CONF_SIDEBAR_PANELS) or [])
                 ),
+                CONF_DEFAULT_PANEL_MANAGED: bool(
+                    data.get(CONF_DEFAULT_PANEL_MANAGED, False)
+                ),
+                CONF_DEFAULT_PANEL: str(data.get(CONF_DEFAULT_PANEL) or "").strip(),
+                CONF_PRIORITY: int(data.get(CONF_PRIORITY, DEFAULT_PRIORITY)),
                 CONF_COLOR: str(data.get(CONF_COLOR) or DEFAULT_COLOR),
                 CONF_ICON: str(data.get(CONF_ICON) or DEFAULT_ICON),
                 CONF_SCHEDULE: normalize_schedule(data.get(CONF_SCHEDULE)),

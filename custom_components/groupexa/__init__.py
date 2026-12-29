@@ -27,6 +27,8 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_COLOR,
+    CONF_DEFAULT_PANEL,
+    CONF_DEFAULT_PANEL_MANAGED,
     CONF_GROUP,
     CONF_GUEST,
     CONF_ICON,
@@ -34,6 +36,7 @@ from .const import (
     CONF_MEMBER,
     CONF_NOTIFICATIONS,
     CONF_PERSONS,
+    CONF_PRIORITY,
     CONF_SCHEDULE,
     CONF_SIDEBAR_MANAGED,
     CONF_SIDEBAR_PANELS,
@@ -48,6 +51,7 @@ from .const import (
     SERVICE_SYNC,
 )
 from .frontend import async_register_panel, async_unregister_panel
+from .invite import GroupexaInviteView
 from .lovelace_sync import LovelaceSync, entry_settings, normalize_group_name
 from .notifications import async_send_group_notification
 from .websocket_api import async_register_websocket_commands
@@ -103,6 +107,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Met en place le gestionnaire et les services."""
     manager = LovelaceSync(hass)
     hass.data[DOMAIN] = manager
+    if hasattr(hass, "http") and hass.http is not None:
+        hass.http.register_view(GroupexaInviteView(manager))
 
     async def _handle_sync(call: ServiceCall) -> dict[str, Any]:
         await _async_check_admin(hass, call)
@@ -139,6 +145,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             CONF_ITEMS: settings[CONF_ITEMS],
             CONF_SIDEBAR_MANAGED: settings[CONF_SIDEBAR_MANAGED],
             CONF_SIDEBAR_PANELS: settings[CONF_SIDEBAR_PANELS],
+            CONF_DEFAULT_PANEL_MANAGED: settings[CONF_DEFAULT_PANEL_MANAGED],
+            CONF_DEFAULT_PANEL: settings[CONF_DEFAULT_PANEL],
+            CONF_PRIORITY: settings[CONF_PRIORITY],
             CONF_COLOR: settings[CONF_COLOR],
             CONF_ICON: settings[CONF_ICON],
             CONF_SCHEDULE: settings[CONF_SCHEDULE],

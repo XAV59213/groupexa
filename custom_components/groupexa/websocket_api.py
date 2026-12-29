@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 try:
@@ -16,18 +17,22 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
 from .const import (
     CONF_COLOR,
+    CONF_DEFAULT_PANEL,
+    CONF_DEFAULT_PANEL_MANAGED,
     CONF_GUEST,
     CONF_ICON,
     CONF_ITEMS,
     CONF_NAME,
     CONF_NOTIFICATIONS,
     CONF_PERSONS,
+    CONF_PRIORITY,
     CONF_SCHEDULE,
     CONF_SIDEBAR_MANAGED,
     CONF_SIDEBAR_PANELS,
@@ -35,9 +40,12 @@ from .const import (
     CONF_VIEWS,
     DEFAULT_COLOR,
     DEFAULT_ICON,
+    DEFAULT_PRIORITY,
     DOMAIN,
     EVENT_MEMBER_ADDED,
     EVENT_MEMBER_REMOVED,
+    INVITE_DEFAULT_TTL_HOURS,
+    INVITE_MAX_TTL_HOURS,
     SOURCE_PANEL,
     VERSION,
 )
@@ -139,6 +147,29 @@ async def _async_build_state(hass: HomeAssistant) -> dict[str, Any]:
         )
     ]
 
+    issue_reg = ir.async_get(hass)
+    repairs_by_entry: dict[str, int] = {}
+    for (dom, _issue_id), issue in issue_reg.issues.items():
+        if dom != DOMAIN:
+            continue
+        eid = (
+            (issue.data or {}).get("entry_id") if isinstance(issue.data, dict) else None
+        )
+        if isinstance(eid, str) and eid:
+            repairs_by_entry[eid] = repairs_by_entry.get(eid, 0) + 1
+
+    all_invites = await manager.invites.async_list_invites()
+    desired_default_panels = await manager.user_prefs.async_desired_default_panels(
+        manager.active_group_entries(), manager.resolve_user_ids
+    )
+    for u in users:
+        u["default_panel_managed"] = (not u["is_admin"]) and (
+            u["id"] in desired_default_panels
+        )
+        u["default_panel"] = (
+            None if u["is_admin"] else desired_default_panels.get(u["id"])
+        )
+
     groups = []
     for entry in sorted(manager.group_entries(), key=lambda e: e.title.lower()):
         settings = entry_settings(entry)
@@ -154,6 +185,11 @@ async def _async_build_state(hass: HomeAssistant) -> dict[str, Any]:
                 "items": settings[CONF_ITEMS],
                 "sidebar_managed": settings[CONF_SIDEBAR_MANAGED],
                 "sidebar_panels": settings[CONF_SIDEBAR_PANELS],
+                "default_panel_managed": settings[CONF_DEFAULT_PANEL_MANAGED],
+                "default_panel": settings[CONF_DEFAULT_PANEL],
+                "priority": settings[CONF_PRIORITY],
+                "repairs_count": repairs_by_entry.get(entry.entry_id, 0),
+                "sensor_entity_id": f"sensor.{slugify(entry.title)}",
                 "color": settings[CONF_COLOR],
                 "icon": settings[CONF_ICON],
                 "schedule": settings[CONF_SCHEDULE],
@@ -189,6 +225,7 @@ async def _async_build_state(hass: HomeAssistant) -> dict[str, Any]:
         "notify_services": list_notify_services(hass),
         "backups": backups,
         "audit": audit_entries,
+        "invites": all_invites,
         "last_sync": manager.last_result,
     }
 
@@ -209,6 +246,12 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_export_config)
     websocket_api.async_register_command(hass, ws_import_config)
     websocket_api.async_register_command(hass, ws_get_audit)
+    websocket_api.async_register_command(hass, ws_get_history)
+    websocket_api.async_register_command(hass, ws_bulk_apply)
+    websocket_api.async_register_command(hass, ws_move_member)
+    websocket_api.async_register_command(hass, ws_invite_create)
+    websocket_api.async_register_command(hass, ws_invite_revoke)
+    websocket_api.async_register_command(hass, ws_invite_list)
 
 
 @websocket_api.require_admin
@@ -234,6 +277,9 @@ async def ws_get_state(
         vol.Optional(CONF_ITEMS, default=[]): [cv.string],
         vol.Optional(CONF_SIDEBAR_MANAGED, default=False): cv.boolean,
         vol.Optional(CONF_SIDEBAR_PANELS, default=[]): [cv.string],
+        vol.Optional(CONF_DEFAULT_PANEL_MANAGED, default=False): cv.boolean,
+        vol.Optional(CONF_DEFAULT_PANEL, default=""): cv.string,
+        vol.Optional(CONF_PRIORITY, default=DEFAULT_PRIORITY): vol.Coerce(int),
         vol.Optional(CONF_COLOR, default=DEFAULT_COLOR): cv.string,
         vol.Optional(CONF_ICON, default=DEFAULT_ICON): cv.string,
         vol.Optional(CONF_SCHEDULE): dict,
@@ -279,6 +325,9 @@ async def ws_create_group(
             CONF_ITEMS: list(dict.fromkeys(msg[CONF_ITEMS])),
             CONF_SIDEBAR_MANAGED: bool(msg[CONF_SIDEBAR_MANAGED]),
             CONF_SIDEBAR_PANELS: list(dict.fromkeys(msg[CONF_SIDEBAR_PANELS])),
+            CONF_DEFAULT_PANEL_MANAGED: bool(msg[CONF_DEFAULT_PANEL_MANAGED]),
+            CONF_DEFAULT_PANEL: str(msg[CONF_DEFAULT_PANEL] or "").strip(),
+            CONF_PRIORITY: int(msg[CONF_PRIORITY]),
             CONF_COLOR: msg[CONF_COLOR],
             CONF_ICON: msg[CONF_ICON],
             CONF_SCHEDULE: normalize_schedule(msg.get(CONF_SCHEDULE)),
@@ -424,6 +473,9 @@ async def ws_delete_group(
         vol.Optional(CONF_ITEMS): [cv.string],
         vol.Optional(CONF_SIDEBAR_MANAGED): cv.boolean,
         vol.Optional(CONF_SIDEBAR_PANELS): [cv.string],
+        vol.Optional(CONF_DEFAULT_PANEL_MANAGED): cv.boolean,
+        vol.Optional(CONF_DEFAULT_PANEL): cv.string,
+        vol.Optional(CONF_PRIORITY): vol.Coerce(int),
         vol.Optional(CONF_COLOR): cv.string,
         vol.Optional(CONF_ICON): cv.string,
         vol.Optional(CONF_SCHEDULE): dict,
@@ -464,6 +516,13 @@ async def ws_update_group(
         CONF_SIDEBAR_PANELS: list(
             dict.fromkeys(msg.get(CONF_SIDEBAR_PANELS, settings[CONF_SIDEBAR_PANELS]))
         ),
+        CONF_DEFAULT_PANEL_MANAGED: bool(
+            msg.get(CONF_DEFAULT_PANEL_MANAGED, settings[CONF_DEFAULT_PANEL_MANAGED])
+        ),
+        CONF_DEFAULT_PANEL: str(
+            msg.get(CONF_DEFAULT_PANEL, settings[CONF_DEFAULT_PANEL]) or ""
+        ).strip(),
+        CONF_PRIORITY: int(msg.get(CONF_PRIORITY, settings[CONF_PRIORITY])),
         CONF_COLOR: str(msg.get(CONF_COLOR, settings[CONF_COLOR]) or DEFAULT_COLOR),
         CONF_ICON: str(msg.get(CONF_ICON, settings[CONF_ICON]) or DEFAULT_ICON),
         CONF_SCHEDULE: normalize_schedule(
@@ -693,6 +752,9 @@ async def ws_duplicate_group(
             CONF_ITEMS: list(settings[CONF_ITEMS]),
             CONF_SIDEBAR_MANAGED: settings[CONF_SIDEBAR_MANAGED],
             CONF_SIDEBAR_PANELS: list(settings[CONF_SIDEBAR_PANELS]),
+            CONF_DEFAULT_PANEL_MANAGED: settings[CONF_DEFAULT_PANEL_MANAGED],
+            CONF_DEFAULT_PANEL: settings[CONF_DEFAULT_PANEL],
+            CONF_PRIORITY: settings[CONF_PRIORITY],
             CONF_COLOR: settings[CONF_COLOR],
             CONF_ICON: settings[CONF_ICON],
             CONF_SCHEDULE: dict(settings[CONF_SCHEDULE]),
@@ -748,6 +810,9 @@ async def ws_export_config(
                 CONF_ITEMS: s[CONF_ITEMS],
                 CONF_SIDEBAR_MANAGED: s[CONF_SIDEBAR_MANAGED],
                 CONF_SIDEBAR_PANELS: s[CONF_SIDEBAR_PANELS],
+                CONF_DEFAULT_PANEL_MANAGED: s[CONF_DEFAULT_PANEL_MANAGED],
+                CONF_DEFAULT_PANEL: s[CONF_DEFAULT_PANEL],
+                CONF_PRIORITY: s[CONF_PRIORITY],
                 CONF_COLOR: s[CONF_COLOR],
                 CONF_ICON: s[CONF_ICON],
                 CONF_SCHEDULE: s[CONF_SCHEDULE],
@@ -820,6 +885,11 @@ def _validate_import_payload(payload: Any) -> tuple[list[dict[str, Any]], list[s
                     for p in (item.get(CONF_SIDEBAR_PANELS) or [])
                     if isinstance(p, str) and p
                 ],
+                CONF_DEFAULT_PANEL_MANAGED: bool(
+                    item.get(CONF_DEFAULT_PANEL_MANAGED, False)
+                ),
+                CONF_DEFAULT_PANEL: str(item.get(CONF_DEFAULT_PANEL) or "").strip(),
+                CONF_PRIORITY: int(item.get(CONF_PRIORITY, DEFAULT_PRIORITY)),
                 CONF_COLOR: str(item.get(CONF_COLOR) or DEFAULT_COLOR),
                 CONF_ICON: str(item.get(CONF_ICON) or DEFAULT_ICON),
                 CONF_SCHEDULE: normalize_schedule(item.get(CONF_SCHEDULE)),
@@ -936,3 +1006,447 @@ async def ws_get_audit(
     """Retourne les entrées du journal des changements Groupexa."""
     entries = await _manager(hass).audit.async_list(limit=msg["limit"])
     connection.send_result(msg["id"], {"entries": entries})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/history",
+        vol.Optional("range", default="24h"): vol.In(["24h", "7d"]),
+    }
+)
+@websocket_api.async_response
+async def ws_get_history(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Retourne des séries temporelles de présence (24 h ou 7 j) pour les capteurs Groupexa."""
+    manager = _manager(hass)
+    hours = 24 if msg["range"] == "24h" else 168
+    bucket_count = 24 if msg["range"] == "24h" else 28
+    end = dt_util.utcnow()
+    start = end - timedelta(hours=hours)
+    step_s = (hours * 3600) / bucket_count
+
+    entity_to_entry: dict[str, tuple[str, str, str]] = {}
+    for entry in manager.group_entries():
+        s = entry_settings(entry)
+        eid = f"sensor.{slugify(entry.title)}"
+        entity_to_entry[eid] = (entry.entry_id, entry.title, s[CONF_COLOR])
+
+    history_map: dict[str, list[Any]] = {}
+    recorder_available = False
+    if entity_to_entry:
+        try:
+            from homeassistant.components.recorder import get_instance
+            from homeassistant.components.recorder.history import (
+                get_significant_states,
+            )
+
+            inst = get_instance(hass)
+            history_map = await inst.async_add_executor_job(
+                get_significant_states,
+                hass,
+                start,
+                end,
+                list(entity_to_entry),
+                None,
+                True,
+                True,
+            )
+            recorder_available = True
+        except Exception:  # noqa: BLE001
+            recorder_available = False
+
+    series = []
+    for eid, (entry_id, name, color) in entity_to_entry.items():
+        states = history_map.get(eid) or []
+        buckets: list[int] = []
+        if states:
+            parsed: list[tuple[float, int]] = []
+            for st in states:
+                try:
+                    val = int(float(st.state))
+                except (TypeError, ValueError):
+                    continue
+                ts = (
+                    st.last_changed.timestamp()
+                    if getattr(st, "last_changed", None)
+                    else start.timestamp()
+                )
+                parsed.append((ts, val))
+            parsed.sort(key=lambda p: p[0])
+            start_ts = start.timestamp()
+            last_val = parsed[0][1] if parsed else 0
+            idx = 0
+            for b in range(bucket_count):
+                b_end = start_ts + (b + 1) * step_s
+                while idx < len(parsed) and parsed[idx][0] <= b_end:
+                    last_val = parsed[idx][1]
+                    idx += 1
+                buckets.append(last_val)
+        else:
+            cur = hass.states.get(eid)
+            try:
+                cur_val = int(float(cur.state)) if cur else 0
+            except (TypeError, ValueError):
+                cur_val = 0
+            buckets = [cur_val] * bucket_count
+
+        series.append(
+            {
+                "entry_id": entry_id,
+                "name": name,
+                "color": color,
+                "entity_id": eid,
+                "buckets": buckets,
+            }
+        )
+
+    connection.send_result(
+        msg["id"],
+        {
+            "range": msg["range"],
+            "recorder_available": recorder_available,
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "series": series,
+        },
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/bulk/apply",
+        vol.Required("entry_ids"): [cv.string],
+        vol.Required("target_type"): vol.In(
+            ["views", "items", "sidebar", "default_panel"]
+        ),
+        vol.Required("action"): vol.In(["add", "remove", "set"]),
+        vol.Optional("values", default=[]): [cv.string],
+        vol.Optional("dry_run", default=True): cv.boolean,
+    }
+)
+@websocket_api.async_response
+async def ws_bulk_apply(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Applique une règle à plusieurs groupes d'un coup (aperçu dry_run ou exécution)."""
+    target_type = msg["target_type"]
+    action = msg["action"]
+    values = list(dict.fromkeys(v for v in msg["values"] if isinstance(v, str) and v))
+    dry_run = bool(msg["dry_run"])
+
+    plan: list[dict[str, Any]] = []
+    entries_to_update: list[tuple[Any, dict[str, Any]]] = []
+
+    for eid in dict.fromkeys(msg["entry_ids"]):
+        entry = hass.config_entries.async_get_entry(eid)
+        if entry is None or entry.domain != DOMAIN:
+            continue
+        s = entry_settings(entry)
+        opts = dict(s)
+        before: Any
+        after: Any
+        if target_type == "views":
+            before = list(s[CONF_VIEWS])
+            if action == "add":
+                after = list(dict.fromkeys([*before, *values]))
+            elif action == "remove":
+                after = [v for v in before if v not in values]
+            else:
+                after = list(values)
+            opts[CONF_VIEWS] = after
+        elif target_type == "items":
+            before = list(s[CONF_ITEMS])
+            if action == "add":
+                after = list(dict.fromkeys([*before, *values]))
+            elif action == "remove":
+                after = [v for v in before if v not in values]
+            else:
+                after = list(values)
+            opts[CONF_ITEMS] = after
+        elif target_type == "sidebar":
+            before = {
+                "managed": s[CONF_SIDEBAR_MANAGED],
+                "panels": list(s[CONF_SIDEBAR_PANELS]),
+            }
+            cur_panels = list(s[CONF_SIDEBAR_PANELS])
+            if action == "add":
+                new_panels = list(dict.fromkeys([*cur_panels, *values]))
+                new_managed = True
+            elif action == "remove":
+                new_panels = [p for p in cur_panels if p not in values]
+                new_managed = s[CONF_SIDEBAR_MANAGED]
+            else:
+                new_panels = list(values)
+                new_managed = bool(values)
+            after = {"managed": new_managed, "panels": new_panels}
+            opts[CONF_SIDEBAR_MANAGED] = new_managed
+            opts[CONF_SIDEBAR_PANELS] = new_panels
+        else:  # default_panel
+            before = {
+                "managed": s[CONF_DEFAULT_PANEL_MANAGED],
+                "panel": s[CONF_DEFAULT_PANEL],
+            }
+            if action == "remove":
+                after = {"managed": False, "panel": ""}
+            else:
+                panel = values[0] if values else ""
+                after = {"managed": bool(panel), "panel": panel}
+            opts[CONF_DEFAULT_PANEL_MANAGED] = after["managed"]
+            opts[CONF_DEFAULT_PANEL] = after["panel"]
+
+        changed = before != after
+        plan.append(
+            {
+                "entry_id": entry.entry_id,
+                "name": entry.title,
+                "changed": changed,
+                "before": before,
+                "after": after,
+            }
+        )
+        if changed:
+            entries_to_update.append((entry, opts))
+
+    if dry_run:
+        connection.send_result(
+            msg["id"],
+            {"dry_run": True, "plan": plan, "changed_count": len(entries_to_update)},
+        )
+        return
+
+    for entry, opts in entries_to_update:
+        hass.config_entries.async_update_entry(entry, options=opts)
+    await hass.async_block_till_done()
+
+    manager = _manager(hass)
+    await manager.async_sync()
+    await manager.audit.async_log(
+        "bulk_rule_applied",
+        f"{len(entries_to_update)} groupe(s)",
+        actor_id=connection.user.id,
+        actor_name=connection.user.name,
+        details={
+            "target_type": target_type,
+            "action": action,
+            "values": values,
+            "groups": [e.title for e, _ in entries_to_update],
+        },
+    )
+    connection.send_result(
+        msg["id"],
+        {
+            "dry_run": False,
+            "plan": plan,
+            "changed_count": len(entries_to_update),
+            "state": await _async_build_state(hass),
+        },
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/member/move",
+        vol.Required("member"): cv.string,
+        vol.Required("from_entry_id"): cv.string,
+        vol.Optional("to_entry_id"): vol.Any(None, cv.string),
+    }
+)
+@websocket_api.async_response
+async def ws_move_member(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Déplace un membre (user_id ou person.*) d'un groupe vers un autre (ou le retire si to_entry_id est None)."""
+    src = hass.config_entries.async_get_entry(msg["from_entry_id"])
+    if src is None or src.domain != DOMAIN:
+        await _async_send_translated_error(
+            hass,
+            connection,
+            msg["id"],
+            "not_found",
+            "group_not_found",
+            {"group": msg["from_entry_id"]},
+        )
+        return
+
+    to_id = msg.get("to_entry_id")
+    dst = None
+    if to_id:
+        dst = hass.config_entries.async_get_entry(to_id)
+        if dst is None or dst.domain != DOMAIN:
+            await _async_send_translated_error(
+                hass,
+                connection,
+                msg["id"],
+                "not_found",
+                "group_not_found",
+                {"group": to_id},
+            )
+            return
+
+    member = msg["member"].strip()
+    key = CONF_PERSONS if member.startswith("person.") else CONF_USERS
+    manager = _manager(hass)
+
+    if dst is None or dst.entry_id != src.entry_id:
+        src_s = entry_settings(src)
+        if member in src_s[key]:
+            src_opts = dict(src_s)
+            src_opts[key] = [m for m in src_s[key] if m != member]
+            hass.config_entries.async_update_entry(src, options=src_opts)
+            hass.bus.async_fire(
+                EVENT_MEMBER_REMOVED,
+                {
+                    "group": src.title,
+                    "entry_id": src.entry_id,
+                    "person": member
+                    if key == CONF_PERSONS
+                    else manager.person_for_user(member),
+                    "user_id": member
+                    if key == CONF_USERS
+                    else manager.user_for_person(member),
+                },
+            )
+        if dst is not None:
+            dst_s = entry_settings(dst)
+            if member not in dst_s[key]:
+                dst_opts = dict(dst_s)
+                dst_opts[key] = [*dst_s[key], member]
+                hass.config_entries.async_update_entry(dst, options=dst_opts)
+                hass.bus.async_fire(
+                    EVENT_MEMBER_ADDED,
+                    {
+                        "group": dst.title,
+                        "entry_id": dst.entry_id,
+                        "person": member
+                        if key == CONF_PERSONS
+                        else manager.person_for_user(member),
+                        "user_id": member
+                        if key == CONF_USERS
+                        else manager.user_for_person(member),
+                    },
+                )
+        await hass.async_block_till_done()
+        await manager.async_sync()
+        await manager.audit.async_log(
+            "member_moved" if dst is not None else "member_removed",
+            dst.title if dst is not None else src.title,
+            actor_id=connection.user.id,
+            actor_name=connection.user.name,
+            details={
+                "member": member,
+                "from": src.title,
+                "to": dst.title if dst else None,
+            },
+        )
+
+    connection.send_result(msg["id"], {"state": await _async_build_state(hass)})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/invite/create",
+        vol.Required("entry_id"): cv.string,
+        vol.Optional("ttl_hours", default=INVITE_DEFAULT_TTL_HOURS): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=INVITE_MAX_TTL_HOURS)
+        ),
+        vol.Optional("local_only", default=True): cv.boolean,
+        vol.Optional("delete_user_on_expiry", default=False): cv.boolean,
+    }
+)
+@websocket_api.async_response
+async def ws_invite_create(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Génère un lien d'invitation sécurisé à usage unique (admin uniquement)."""
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    if entry is None or entry.domain != DOMAIN:
+        await _async_send_translated_error(
+            hass,
+            connection,
+            msg["id"],
+            "not_found",
+            "group_not_found",
+            {"group": msg["entry_id"]},
+        )
+        return
+    manager = _manager(hass)
+    invite = await manager.invites.async_create_invite(
+        entry.entry_id,
+        ttl_hours=msg["ttl_hours"],
+        local_only=msg["local_only"],
+        delete_user_on_expiry=msg["delete_user_on_expiry"],
+        created_by=connection.user.id,
+    )
+    await manager.audit.async_log(
+        "invite_created",
+        entry.title,
+        actor_id=connection.user.id,
+        actor_name=connection.user.name,
+        details={
+            "invite_id": invite["invite_id"],
+            "expires_at": invite["expires_at"],
+            "local_only": invite["local_only"],
+        },
+    )
+    connection.send_result(
+        msg["id"], {"invite": invite, "state": await _async_build_state(hass)}
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/invite/revoke",
+        vol.Required("invite_id"): cv.string,
+    }
+)
+@websocket_api.async_response
+async def ws_invite_revoke(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Révoque un lien d'invitation (admin uniquement)."""
+    manager = _manager(hass)
+    ok = await manager.invites.async_revoke_invite(msg["invite_id"])
+    if not ok:
+        connection.send_error(msg["id"], "not_found", "Invitation not found")
+        return
+    await manager.audit.async_log(
+        "invite_revoked",
+        msg["invite_id"],
+        actor_id=connection.user.id,
+        actor_name=connection.user.name,
+    )
+    connection.send_result(msg["id"], {"state": await _async_build_state(hass)})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/invite/list",
+        vol.Optional("entry_id"): cv.string,
+    }
+)
+@websocket_api.async_response
+async def ws_invite_list(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Liste les invitations (métadonnées sans jeton)."""
+    invites = await _manager(hass).invites.async_list_invites(msg.get("entry_id"))
+    connection.send_result(msg["id"], {"invites": invites})

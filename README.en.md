@@ -243,6 +243,25 @@ data:
   <img src="docs/images/journal-groupexa.png" alt="Audit log tab in the Groupexa 0.4.0 panel" width="100%">
 </p>
 
+## 🚀 What's new in 0.5.0: Home tab, templates, default dashboard, timeline/zones & invites
+
+- **Home tab**: per-group tiles (color, icon, present/total + avatars, schedules / next switch, guest expiry, Repairs alerts) and a built-in **24 h / 7 d** SVG presence chart (via recorder, graceful fallback when unavailable).
+- **Drag-and-drop, search & filters**: drag a member between groups (mouse + touch via Pointer Events) or use the accessible "Move to…" menu, with global search and *All / Managed / Unmanaged* filters.
+- **12-template wizard (proposals only)**: *Family, Friends, Neighbor, Doctor, Cleaner, Nurse, Gardener, Guest*, plus *Tablets, Car, Technical accounts (MQTT…)* and *Create a custom group*. Detects matching HA accounts and pre-checks them as suggestions — nothing is ever created automatically without explicit confirmation.
+- **Per-group default dashboard & priority**: sets server-side `core.default_panel` for non-admin members (configurable priority, backup/restore, administrators never modified). *Home Assistant 2026 limit: the theme (`selectedTheme`) is stored only in each browser's `localStorage`, not server-side per user — Groupexa therefore cannot enforce a per-group theme.*
+- **Lovelace card `timeline` and `zones` modes**: day arrival/departure timeline (using standard non-admin `history/period` API) and current zone grouping (`person.*` / `zone.*`).
+- **Bulk rules & secure invite links**: multi-group rule updates with preview & confirmation; single-use guest invite links (admin-only generation, 256-bit token stored SHA-256 hashed, short TTL default 48 h, immediate revocation, HTTP 429 rate-limiting, strictly non-admin `system-users` account creation, disabled or deleted when the guest group expires, zero token leaks in logs).
+
+<p align="center">
+  <img src="docs/images/panel-home-v050.png" alt="Groupexa 0.5.0 Home tab with group tiles and SVG presence chart" width="100%">
+</p>
+<p align="center">
+  <img src="docs/images/panel-wizard-v050.png" alt="Groupexa 0.5.0 template wizard with 12 templates and smart suggestions" width="100%">
+</p>
+<p align="center">
+  <img src="docs/images/card-timeline-zones-v050.png" alt="Groupexa 0.5.0 card in timeline and zones modes" width="100%">
+</p>
+
 ## 🧪 Development
 
 The tests check, among other things, that `translations/fr.json` and `translations/en.json` contain exactly the same keys as `strings.json`, as well as FR/EN parity for `frontend/translations.json`.
