@@ -15,6 +15,62 @@ function loadTranslations() {
   return _translationsPromise;
 }
 
+const COLOR_PALETTE = [
+  "#03a9f4",
+  "#4caf50",
+  "#ff9800",
+  "#e91e63",
+  "#9c27b0",
+  "#009688",
+  "#f44336",
+  "#3f51b5",
+  "#795548",
+  "#607d8b",
+];
+
+const ICON_PRESETS = [
+  "mdi:account-group",
+  "mdi:home-heart",
+  "mdi:flower",
+  "mdi:broom",
+  "mdi:account-multiple",
+  "mdi:shield-account",
+  "mdi:baby-face-outline",
+  "mdi:briefcase",
+  "mdi:key-variant",
+  "mdi:star",
+];
+
+function gxInitials(name) {
+  const parts = String(name || "?").replace(/[^\p{L}\p{N}\s]/gu, " ").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function renderAvatar(name, picture, size = 26) {
+  if (picture) {
+    return `<img class="gx-avatar" style="width:${size}px;height:${size}px" src="${escapeHtml(picture)}" alt="${escapeHtml(name)}" />`;
+  }
+  return `<span class="gx-avatar gx-avatar-txt" style="width:${size}px;height:${size}px;font-size:${Math.max(10, Math.round(size * 0.42))}px">${escapeHtml(gxInitials(name))}</span>`;
+}
+
+function cloneSchedule(sched) {
+  const s = sched && typeof sched === "object" ? sched : {};
+  return {
+    enabled: Boolean(s.enabled),
+    start_date: s.start_date || "",
+    end_date: s.end_date || "",
+    windows: Array.isArray(s.windows)
+      ? s.windows.map((w) => ({
+          days: Array.isArray(w.days) ? [...w.days] : [0, 1, 2, 3, 4],
+          start: w.start || "09:00",
+          end: w.end || "18:00",
+        }))
+      : [],
+  };
+}
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -65,6 +121,9 @@ class GroupexaPanel extends HTMLElement {
     this._modal = null;
     this._toast = null;
     this._toastTimer = null;
+    this._previewUserId = null;
+    this._previewData = null;
+    this._previewLoading = false;
   }
 
   connectedCallback() {
@@ -206,6 +265,10 @@ class GroupexaPanel extends HTMLElement {
       users: new Set(group.users || []),
       persons: new Set(group.persons || []),
       views: new Set(group.views || []),
+      items: new Set(group.items || []),
+      color: group.color || "#03a9f4",
+      icon: group.icon || "mdi:account-group",
+      schedule: cloneSchedule(group.schedule),
       sidebar_managed: Boolean(group.sidebar_managed),
       sidebar_panels: new Set(group.sidebar_panels || []),
     };
@@ -249,6 +312,19 @@ class GroupexaPanel extends HTMLElement {
         users: Array.from(this._draft.users),
         persons: Array.from(this._draft.persons),
         views: Array.from(this._draft.views),
+        items: Array.from(this._draft.items),
+        color: this._draft.color || "#03a9f4",
+        icon: this._draft.icon || "mdi:account-group",
+        schedule: {
+          enabled: Boolean(this._draft.schedule?.enabled),
+          start_date: this._draft.schedule?.start_date || null,
+          end_date: this._draft.schedule?.end_date || null,
+          windows: (this._draft.schedule?.windows || []).map((w) => ({
+            days: w.days,
+            start: w.start,
+            end: w.end,
+          })),
+        },
         sidebar_managed: Boolean(this._draft.sidebar_managed),
         sidebar_panels: Array.from(this._draft.sidebar_panels),
       });
@@ -261,6 +337,28 @@ class GroupexaPanel extends HTMLElement {
       );
     } finally {
       this._busy = false;
+      this._render();
+    }
+  }
+
+  async _fetchPreview(userId) {
+    if (!userId || !this._hass) return;
+    this._previewUserId = userId;
+    this._previewLoading = true;
+    this._render();
+    try {
+      this._previewData = await this._callWS({
+        type: "groupexa/preview",
+        user_id: userId,
+      });
+    } catch (err) {
+      this._previewData = null;
+      this._showToast(
+        this._t("error_generic", { error: err?.message || String(err) }),
+        true
+      );
+    } finally {
+      this._previewLoading = false;
       this._render();
     }
   }
@@ -337,7 +435,13 @@ class GroupexaPanel extends HTMLElement {
             return `
               <div class="group-item ${active}" data-select="${escapeHtml(g.entry_id)}">
                 <div class="group-item-main">
-                  <div class="group-name">${escapeHtml(g.name)}</div>
+                  <div class="group-name-row">
+                    <span class="group-badge-icon" style="background:${escapeHtml(g.color || "#03a9f4")}">
+                      <ha-icon icon="${escapeHtml(g.icon || "mdi:account-group")}"></ha-icon>
+                    </span>
+                    <div class="group-name">${escapeHtml(g.name)}</div>
+                    ${g.schedule?.enabled ? `<span class="tag ${g.active !== false ? "ok" : "warn"}">${escapeHtml(this._t(g.active !== false ? "schedule_active_badge" : "schedule_inactive_badge"))}</span>` : ""}
+                  </div>
                   <div class="group-meta">
                     <span class="pill">${escapeHtml(
                       this._t("members_present", {
@@ -348,6 +452,7 @@ class GroupexaPanel extends HTMLElement {
                     <span class="pill muted">${escapeHtml(
                       this._t("views_count", { count: (g.views || []).length })
                     )}</span>
+                    ${(g.items || []).length ? `<span class="pill muted">${escapeHtml(this._t("items_count", { count: g.items.length }))}</span>` : ""}
                     <span class="pill ${g.sidebar_managed ? "" : "muted"}">${escapeHtml(
                       g.sidebar_managed
                         ? this._t("sidebar_count", {
@@ -388,6 +493,7 @@ class GroupexaPanel extends HTMLElement {
                   <input type="checkbox" data-kind="user" value="${escapeHtml(
                     u.id
                   )}" ${checked} />
+                  ${renderAvatar(u.name, u.entity_picture, 26)}
                   <span class="check-label">${escapeHtml(u.name)}</span>
                   ${badge}
                 </label>
@@ -420,6 +526,7 @@ class GroupexaPanel extends HTMLElement {
                   <input type="checkbox" data-kind="person" value="${escapeHtml(
                     p.entity_id
                   )}" ${checked} />
+                  ${renderAvatar(p.name, p.entity_picture, 26)}
                   <span class="check-label">${escapeHtml(p.name)}</span>
                   <span class="sub-id">${escapeHtml(p.entity_id)}</span>
                   ${stateBadge}
@@ -448,14 +555,62 @@ class GroupexaPanel extends HTMLElement {
                         ? "checked"
                         : "";
                       const disabled = d.editable ? "" : "disabled";
+                      const sections = v.sections || [];
+                      const directCards = v.cards || [];
+                      const totalItems =
+                        sections.length +
+                        sections.reduce((acc, s) => acc + (s.cards || []).length, 0) +
+                        directCards.length;
+                      let treeHtml = "";
+                      if (d.editable && totalItems > 0) {
+                        const renderItemRow = (item, kindBadge, indent = false) => {
+                          const ic = this._draft.items.has(item.key) ? "checked" : "";
+                          const man = item.has_manual_visibility
+                            ? `<span class="tag warn" title="${escapeHtml(this._t("items_manual_badge"))}">${escapeHtml(this._t("items_manual_badge"))}</span>`
+                            : "";
+                          return `
+                            <label class="check-row item-row ${indent ? "indent" : ""}">
+                              <input type="checkbox" data-kind="item" value="${escapeHtml(item.key)}" ${ic} />
+                              <span class="tag muted">${escapeHtml(kindBadge)}</span>
+                              <span class="check-label">${escapeHtml(item.title)}</span>
+                              ${man}
+                            </label>
+                          `;
+                        };
+                        const parts = [];
+                        for (const s of sections) {
+                          parts.push(renderItemRow(s, this._t("items_section_badge"), false));
+                          for (const c of s.cards || []) {
+                            parts.push(renderItemRow(c, this._t("items_card_badge"), true));
+                          }
+                        }
+                        for (const c of directCards) {
+                          parts.push(renderItemRow(c, this._t("items_card_badge"), false));
+                        }
+                        const hasSelectedItem =
+                          sections.some(
+                            (s) =>
+                              this._draft.items.has(s.key) ||
+                              (s.cards || []).some((c) => this._draft.items.has(c.key))
+                          ) || directCards.some((c) => this._draft.items.has(c.key));
+                        treeHtml = `
+                          <details class="items-tree" ${hasSelectedItem ? "open" : ""}>
+                            <summary>${escapeHtml(this._t("items_toggle_label", { count: totalItems }))}</summary>
+                            <div class="items-list">${parts.join("")}</div>
+                          </details>
+                        `;
+                      }
                       return `
-                        <label class="check-row ${d.editable ? "" : "disabled"}">
-                          <input type="checkbox" data-kind="view" value="${escapeHtml(
-                            v.key
-                          )}" ${checked} ${disabled} />
-                          <span class="check-label">${escapeHtml(v.title)}</span>
-                          <span class="sub-id">${escapeHtml(v.ref)}</span>
-                        </label>
+                        <div class="view-block">
+                          <label class="check-row ${d.editable ? "" : "disabled"}">
+                            <input type="checkbox" data-kind="view" value="${escapeHtml(
+                              v.key
+                            )}" ${checked} ${disabled} />
+                            <span class="check-label">${escapeHtml(v.title)}</span>
+                            <span class="sub-id">${escapeHtml(v.ref)}</span>
+                          </label>
+                          ${treeHtml}
+                        </div>
                       `;
                     })
                     .join("")
@@ -484,8 +639,12 @@ class GroupexaPanel extends HTMLElement {
 
       editorHtml = `
         <div class="editor-head">
-          <div>
-            <h2>${escapeHtml(selected.name)}</h2>
+          <div class="editor-title-wrap">
+            <span class="group-badge-icon lg" style="background:${escapeHtml(this._draft.color || "#03a9f4")}">
+              <ha-icon icon="${escapeHtml(this._draft.icon || "mdi:account-group")}"></ha-icon>
+            </span>
+            <div>
+              <h2>${escapeHtml(selected.name)}</h2>
             ${
               this._dirty
                 ? `<span class="dirty-badge">${escapeHtml(
@@ -493,6 +652,7 @@ class GroupexaPanel extends HTMLElement {
                   )}</span>`
                 : ""
             }
+            </div>
           </div>
           <div class="editor-head-actions">
             <button class="btn primary" id="gx-save" ${
@@ -523,6 +683,8 @@ class GroupexaPanel extends HTMLElement {
           <div class="dash-grid">${dashboardsHtml}</div>
         </section>
 
+        ${this._renderAppearanceEditorSection()}
+        ${this._renderScheduleEditorSection()}
         ${this._renderSidebarEditorSection()}
       `;
     }
@@ -546,6 +708,216 @@ class GroupexaPanel extends HTMLElement {
     return '<button type="button" class="btn ' + (primary ? "primary" : "") +
       '" id="' + id + '" title="' + safeLabel + '" ' + disabled + ">" +
       (primary ? "+ " : "") + safeLabel + "</button>";
+  }
+
+  _renderAppearanceEditorSection() {
+    const color = this._draft?.color || "#03a9f4";
+    const icon = this._draft?.icon || "mdi:account-group";
+    const swatches = COLOR_PALETTE.map(
+      (c) =>
+        `<button type="button" class="swatch-btn ${c.toLowerCase() === color.toLowerCase() ? "selected" : ""}" data-color="${c}" style="background:${c}" title="${c}"></button>`
+    ).join("");
+    const icons = ICON_PRESETS.map(
+      (ic) =>
+        `<button type="button" class="icon-choice ${ic === icon ? "selected" : ""}" data-icon="${ic}" title="${ic}"><ha-icon icon="${ic}"></ha-icon></button>`
+    ).join("");
+
+    return `
+      <section class="card">
+        <h3>${escapeHtml(this._t("section_appearance"))}</h3>
+        <div class="split">
+          <div>
+            <h4>${escapeHtml(this._t("appearance_color"))}</h4>
+            <div class="palette">
+              ${swatches}
+              <input type="color" id="gx-color-input" value="${escapeHtml(color)}" />
+            </div>
+          </div>
+          <div>
+            <h4>${escapeHtml(this._t("appearance_icon"))}</h4>
+            <div class="icon-grid">${icons}</div>
+            <input type="text" id="gx-icon-input" class="text-input" value="${escapeHtml(icon)}" placeholder="mdi:account-group" />
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  _renderScheduleEditorSection() {
+    const sched = this._draft?.schedule || cloneSchedule(null);
+    const enabled = Boolean(sched.enabled);
+    const windows = sched.windows || [];
+
+    const windowsHtml = windows.length
+      ? windows
+          .map((w, idx) => {
+            const days = new Set(w.days || []);
+            const dayBtns = [0, 1, 2, 3, 4, 5, 6]
+              .map(
+                (d) =>
+                  `<button type="button" class="day-btn ${days.has(d) ? "active" : ""}" data-sched-day="${idx}:${d}">${escapeHtml(this._t("day_" + d))}</button>`
+              )
+              .join("");
+            return `
+              <div class="sched-window">
+                <div class="day-row">${dayBtns}</div>
+                <div class="time-row">
+                  <input type="time" data-sched-start="${idx}" value="${escapeHtml(w.start || "09:00")}" />
+                  <span>→</span>
+                  <input type="time" data-sched-end="${idx}" value="${escapeHtml(w.end || "18:00")}" />
+                  <button type="button" class="btn small danger" data-sched-del="${idx}">${escapeHtml(this._t("schedule_remove_window"))}</button>
+                </div>
+              </div>
+            `;
+          })
+          .join("")
+      : `<div class="muted-text">${escapeHtml(this._t("schedule_no_windows"))}</div>`;
+
+    const details = enabled
+      ? `
+        <div class="sched-body">
+          <h4>${escapeHtml(this._t("schedule_period"))}</h4>
+          <div class="date-row">
+            <label>${escapeHtml(this._t("schedule_from"))} <input type="date" id="gx-sched-start-date" value="${escapeHtml(sched.start_date || "")}" /></label>
+            <label>${escapeHtml(this._t("schedule_to"))} <input type="date" id="gx-sched-end-date" value="${escapeHtml(sched.end_date || "")}" /></label>
+          </div>
+          <div class="sched-win-head">
+            <h4>${escapeHtml(this._t("schedule_windows"))}</h4>
+            <button type="button" class="btn small" id="gx-sched-add">+ ${escapeHtml(this._t("schedule_add_window"))}</button>
+          </div>
+          <div class="sched-windows">${windowsHtml}</div>
+        </div>
+      `
+      : "";
+
+    return `
+      <section class="card">
+        <h3>${escapeHtml(this._t("section_schedule"))}</h3>
+        <div class="hint">${escapeHtml(this._t("schedule_hint"))}</div>
+        <label class="check-row">
+          <input type="checkbox" id="gx-sched-enabled" ${enabled ? "checked" : ""} />
+          <span class="check-label">${escapeHtml(this._t("schedule_enable"))}</span>
+        </label>
+        ${details}
+      </section>
+    `;
+  }
+
+  _renderPreviewTab() {
+    const users = this._state?.users || [];
+    if (!users.length) {
+      return `<div class="card"><div class="empty">${escapeHtml(this._t("preview_no_users"))}</div></div>`;
+    }
+    const currentId = this._previewUserId || users[0].id;
+    const userPills = users
+      .map(
+        (u) => `
+        <button type="button" class="preview-user-btn ${u.id === currentId ? "active" : ""}" data-preview-user="${escapeHtml(u.id)}">
+          ${renderAvatar(u.name, u.entity_picture, 24)}
+          <span>${escapeHtml(u.name)}</span>
+          ${u.is_admin ? `<span class="tag">${escapeHtml(this._t("badge_admin"))}</span>` : ""}
+        </button>
+      `
+      )
+      .join("");
+
+    let contentHtml = "";
+    if (this._previewLoading) {
+      contentHtml = `<div class="empty">${escapeHtml(this._t("preview_loading"))}</div>`;
+    } else if (this._previewData && this._previewData.user?.id === currentId) {
+      const p = this._previewData;
+      const adminBanner = p.is_admin
+        ? `<div class="admin-banner"><strong>${escapeHtml(this._t("preview_admin_banner"))}</strong></div>`
+        : "";
+      const groupsHtml = (p.groups || []).length
+        ? p.groups
+            .map(
+              (g) => `
+              <span class="preview-group-chip" style="border-color:${escapeHtml(g.color || "#03a9f4")}">
+                <span class="group-badge-icon sm" style="background:${escapeHtml(g.color || "#03a9f4")}">
+                  <ha-icon icon="${escapeHtml(g.icon || "mdi:account-group")}"></ha-icon>
+                </span>
+                <span>${escapeHtml(g.name)}</span>
+                <span class="tag ${g.active ? "ok" : "warn"}">${escapeHtml(this._t(g.active ? "schedule_active_badge" : "schedule_inactive_badge"))}</span>
+              </span>
+            `
+            )
+            .join("")
+        : `<div class="muted-text">${escapeHtml(this._t("preview_no_groups"))}</div>`;
+
+      const dashHtml = (p.dashboards || [])
+        .map((d) => {
+          const views = (d.views || [])
+            .map((v) => {
+              const items = [
+                ...(v.sections || []).flatMap((s) => [
+                  { ...s, kind: this._t("items_section_badge") },
+                  ...(s.cards || []).map((c) => ({ ...c, kind: this._t("items_card_badge") })),
+                ]),
+                ...(v.cards || []).map((c) => ({ ...c, kind: this._t("items_card_badge") })),
+              ];
+              const itemsHtml = items.length
+                ? `<div class="preview-items">${items
+                    .map(
+                      (it) =>
+                        `<span class="tag ${it.visible ? "ok" : "muted"}">${it.visible ? "✓" : "✕"} ${escapeHtml(it.kind)}: ${escapeHtml(it.title)}</span>`
+                    )
+                    .join("")}</div>`
+                : "";
+              return `
+                <div class="preview-view ${v.visible ? "vis" : "hid"}">
+                  <div class="preview-view-head">
+                    <span>${v.visible ? "✓" : "✕"} <strong>${escapeHtml(v.title)}</strong></span>
+                    <span class="tag ${v.visible ? "ok" : "muted"}">${escapeHtml(this._t(v.visible ? "preview_visible" : "preview_hidden"))}</span>
+                  </div>
+                  ${itemsHtml}
+                </div>
+              `;
+            })
+            .join("");
+          return `
+            <div class="dash-card">
+              <div class="dash-header"><strong>${escapeHtml(d.title)}</strong><span class="sub-id">${escapeHtml(d.url_path)}</span></div>
+              <div class="dash-views">${views || `<div class="muted-text">${escapeHtml(this._t("no_views"))}</div>`}</div>
+            </div>
+          `;
+        })
+        .join("");
+
+      const sb = p.sidebar || { managed: false, panels: [] };
+      const sbPanels = (sb.panels || [])
+        .map(
+          (sp) =>
+            `<span class="tag ${sp.visible ? "ok" : "muted"}">${sp.visible ? "✓" : "✕"} ${escapeHtml(this._panelTitle(sp))}</span>`
+        )
+        .join("");
+
+      contentHtml = `
+        ${adminBanner}
+        <div class="preview-section">
+          <h4>${escapeHtml(this._t("preview_groups_title"))}</h4>
+          <div class="preview-groups">${groupsHtml}</div>
+        </div>
+        <div class="preview-section">
+          <h4>${escapeHtml(this._t("preview_views_title"))}</h4>
+          <div class="dash-grid">${dashHtml}</div>
+        </div>
+        <div class="preview-section">
+          <h4>${escapeHtml(this._t("preview_sidebar_title"))}</h4>
+          ${!sb.managed && !p.is_admin ? `<div class="hint">${escapeHtml(this._t("preview_sidebar_unmanaged"))}</div>` : ""}
+          <div class="preview-items">${sbPanels}</div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="card">
+        <div class="hint">${escapeHtml(this._t("preview_intro"))}</div>
+        <h4>${escapeHtml(this._t("preview_select_user"))}</h4>
+        <div class="preview-user-bar">${userPills}</div>
+        ${contentHtml}
+      </div>
+    `;
   }
 
   _renderSidebarEditorSection() {
@@ -632,11 +1004,13 @@ class GroupexaPanel extends HTMLElement {
 
     const headCols = cols
       .map((c) => {
-        const adminBadge =
-          !byGroup && c.is_admin
-            ? ` <span class="tag">${escapeHtml(this._t("badge_admin"))}</span>`
-            : "";
-        return `<th>${escapeHtml(c.name)}${adminBadge}</th>`;
+        if (byGroup) {
+          return `<th><span class="matrix-head-cell"><span class="group-badge-icon sm" style="background:${escapeHtml(c.color || "#03a9f4")}"><ha-icon icon="${escapeHtml(c.icon || "mdi:account-group")}"></ha-icon></span>${escapeHtml(c.name)}</span></th>`;
+        }
+        const adminBadge = c.is_admin
+          ? ` <span class="tag">${escapeHtml(this._t("badge_admin"))}</span>`
+          : "";
+        return `<th><span class="matrix-head-cell">${renderAvatar(c.name, c.entity_picture, 22)}${escapeHtml(c.name)}${adminBadge}</span></th>`;
       })
       .join("");
 
@@ -950,6 +1324,8 @@ class GroupexaPanel extends HTMLElement {
       )}</div>`;
     } else if (this._activeTab === "matrix") {
       bodyHtml = this._renderMatrixTab();
+    } else if (this._activeTab === "preview") {
+      bodyHtml = this._renderPreviewTab();
     } else if (this._activeTab === "backups") {
       bodyHtml = this._renderBackupsTab();
     } else {
@@ -1359,6 +1735,45 @@ cd /workspace/groupexa && git diff --stat
           font-size: 14px;
         }
         .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+        .gx-avatar { border-radius: 50%; object-fit: cover; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
+        .gx-avatar-txt { background: var(--primary-color, #03a9f4); color: #fff; font-weight: 600; }
+        .group-name-row, .editor-title-wrap, .matrix-head-cell { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .group-badge-icon { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0; --mdc-icon-size: 16px; }
+        .group-badge-icon.sm { width: 20px; height: 20px; --mdc-icon-size: 13px; }
+        .group-badge-icon.lg { width: 34px; height: 34px; --mdc-icon-size: 20px; }
+        .palette { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .swatch-btn { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+        .swatch-btn.selected { border-color: var(--primary-text-color, #000); transform: scale(1.12); }
+        .icon-grid { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+        .icon-choice { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--divider-color, #ccc); background: transparent; color: var(--primary-text-color); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+        .icon-choice.selected { border-color: var(--primary-color, #03a9f4); background: rgba(3, 169, 244, 0.14); color: var(--primary-color, #03a9f4); }
+        .text-input { width: 100%; max-width: 260px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--divider-color, #ccc); background: var(--card-background-color, #fff); color: var(--primary-text-color); box-sizing: border-box; }
+        .view-block { border-bottom: 1px solid var(--divider-color, rgba(127, 127, 127, 0.15)); padding-bottom: 4px; margin-bottom: 4px; }
+        .items-tree { margin: 2px 0 6px 24px; font-size: 13px; }
+        .items-tree summary { cursor: pointer; color: var(--secondary-text-color, #666); padding: 2px 0; }
+        .items-list { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+        .item-row.indent { padding-left: 20px; }
+        .sched-body { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+        .date-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+        .date-row input[type="date"], .time-row input[type="time"] { padding: 5px 8px; border-radius: 6px; border: 1px solid var(--divider-color, #ccc); background: var(--card-background-color, #fff); color: var(--primary-text-color); }
+        .sched-win-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+        .sched-windows { display: flex; flex-direction: column; gap: 8px; }
+        .sched-window { padding: 10px; border-radius: 8px; border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.25)); display: flex; flex-direction: column; gap: 8px; }
+        .day-row { display: flex; gap: 4px; flex-wrap: wrap; }
+        .day-btn { padding: 4px 8px; border-radius: 6px; border: 1px solid var(--divider-color, #ccc); background: transparent; color: var(--primary-text-color); cursor: pointer; font-size: 12px; }
+        .day-btn.active { background: var(--primary-color, #03a9f4); color: #fff; border-color: var(--primary-color, #03a9f4); }
+        .time-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .btn.small { padding: 4px 10px; font-size: 12px; }
+        .preview-user-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+        .preview-user-btn { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--divider-color, #ccc); background: transparent; color: var(--primary-text-color); cursor: pointer; }
+        .preview-user-btn.active { border-color: var(--primary-color, #03a9f4); background: rgba(3, 169, 244, 0.14); font-weight: 600; }
+        .admin-banner { padding: 10px 14px; border-radius: 8px; background: rgba(76, 175, 80, 0.14); border: 1px solid rgba(76, 175, 80, 0.35); margin-bottom: 14px; }
+        .preview-section { margin-top: 14px; }
+        .preview-groups, .preview-items { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+        .preview-group-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--divider-color, #ccc); }
+        .preview-view { padding: 6px 8px; border-radius: 6px; margin-bottom: 6px; background: rgba(127, 127, 127, 0.06); }
+        .preview-view.hid { opacity: 0.65; }
+        .preview-view-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
       </style>
 
       <header class="topbar ${(this._narrow ? "narrow" : "")}">
@@ -1412,6 +1827,9 @@ cd /workspace/groupexa && git diff --stat
               this._activeTab === "matrix" ? "active" : ""
             }" data-tab="matrix">${escapeHtml(this._t("tab_matrix"))}</button>
             <button class="tab ${
+              this._activeTab === "preview" ? "active" : ""
+            }" data-tab="preview">${escapeHtml(this._t("tab_preview"))}</button>
+            <button class="tab ${
               this._activeTab === "backups" ? "active" : ""
             }" data-tab="backups">${escapeHtml(this._t("tab_backups"))}</button>
           </nav>
@@ -1454,6 +1872,14 @@ cd /workspace/groupexa && git diff --stat
     root.querySelectorAll("[data-tab]").forEach((el) => {
       el.addEventListener("click", () => {
         this._activeTab = el.dataset.tab;
+        if (this._activeTab === "preview") {
+          const users = this._state?.users || [];
+          const uid = this._previewUserId || users[0]?.id;
+          if (uid) {
+            this._fetchPreview(uid);
+            return;
+          }
+        }
         this._render();
       });
     });
@@ -1554,11 +1980,133 @@ cd /workspace/groupexa && git diff --stat
               ? this._draft.persons
               : kind === "sidebar_panel"
                 ? this._draft.sidebar_panels
-                : this._draft.views;
+                : kind === "item"
+                  ? this._draft.items
+                  : this._draft.views;
         if (el.checked) bucket.add(el.value);
         else bucket.delete(el.value);
         this._dirty = true;
         this._render();
+      });
+    });
+
+    root.querySelectorAll("[data-color]").forEach((el) => {
+      el.addEventListener("click", () => {
+        if (!this._draft) return;
+        this._draft.color = el.dataset.color;
+        this._dirty = true;
+        this._render();
+      });
+    });
+
+    root.getElementById("gx-color-input")?.addEventListener("input", (ev) => {
+      if (!this._draft) return;
+      this._draft.color = ev.target.value;
+      this._dirty = true;
+      this._render();
+    });
+
+    root.querySelectorAll("[data-icon]").forEach((el) => {
+      el.addEventListener("click", () => {
+        if (!this._draft) return;
+        this._draft.icon = el.dataset.icon;
+        this._dirty = true;
+        this._render();
+      });
+    });
+
+    root.getElementById("gx-icon-input")?.addEventListener("change", (ev) => {
+      if (!this._draft) return;
+      this._draft.icon = ev.target.value.trim() || "mdi:account-group";
+      this._dirty = true;
+      this._render();
+    });
+
+    root.getElementById("gx-sched-enabled")?.addEventListener("change", (ev) => {
+      if (!this._draft) return;
+      this._draft.schedule.enabled = Boolean(ev.target.checked);
+      this._dirty = true;
+      this._render();
+    });
+
+    root.getElementById("gx-sched-start-date")?.addEventListener("change", (ev) => {
+      if (!this._draft) return;
+      this._draft.schedule.start_date = ev.target.value || "";
+      this._dirty = true;
+      this._render();
+    });
+
+    root.getElementById("gx-sched-end-date")?.addEventListener("change", (ev) => {
+      if (!this._draft) return;
+      this._draft.schedule.end_date = ev.target.value || "";
+      this._dirty = true;
+      this._render();
+    });
+
+    root.getElementById("gx-sched-add")?.addEventListener("click", () => {
+      if (!this._draft) return;
+      this._draft.schedule.windows.push({
+        days: [0, 1, 2, 3, 4],
+        start: "09:00",
+        end: "18:00",
+      });
+      this._dirty = true;
+      this._render();
+    });
+
+    root.querySelectorAll("[data-sched-del]").forEach((el) => {
+      el.addEventListener("click", () => {
+        if (!this._draft) return;
+        const idx = Number(el.dataset.schedDel);
+        this._draft.schedule.windows.splice(idx, 1);
+        this._dirty = true;
+        this._render();
+      });
+    });
+
+    root.querySelectorAll("[data-sched-day]").forEach((el) => {
+      el.addEventListener("click", () => {
+        if (!this._draft) return;
+        const [iStr, dStr] = el.dataset.schedDay.split(":");
+        const win = this._draft.schedule.windows[Number(iStr)];
+        if (!win) return;
+        const day = Number(dStr);
+        const s = new Set(win.days || []);
+        if (s.has(day)) s.delete(day);
+        else s.add(day);
+        win.days = Array.from(s).sort((a, b) => a - b);
+        this._dirty = true;
+        this._render();
+      });
+    });
+
+    root.querySelectorAll("[data-sched-start]").forEach((el) => {
+      el.addEventListener("change", (ev) => {
+        if (!this._draft) return;
+        const win = this._draft.schedule.windows[Number(el.dataset.schedStart)];
+        if (win) {
+          win.start = ev.target.value || "09:00";
+          this._dirty = true;
+          this._render();
+        }
+      });
+    });
+
+    root.querySelectorAll("[data-sched-end]").forEach((el) => {
+      el.addEventListener("change", (ev) => {
+        if (!this._draft) return;
+        const win = this._draft.schedule.windows[Number(el.dataset.schedEnd)];
+        if (win) {
+          win.end = ev.target.value || "18:00";
+          this._dirty = true;
+          this._render();
+        }
+      });
+    });
+
+    root.querySelectorAll("[data-preview-user]").forEach((el) => {
+      el.addEventListener("click", () => {
+        this._fetchPreview(el.dataset.previewUser);
       });
     });
 

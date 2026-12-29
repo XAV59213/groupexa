@@ -154,11 +154,65 @@ data:
 
 Format de `visible` attendu par le frontend : absent ou `true` = tout le monde, `false` = personne, `[{user: <user_id>}, ...]` = seulement ces utilisateurs.
 
-## 🚧 Phase 2 (idées)
+## 🃏 Carte Lovelace `custom:groupexa-card`
 
-- Conditions « Utilisateur » sur les cartes et les sections, pilotées par les groupes.
-- Gestion de la visibilité des tableaux de bord eux-mêmes.
-- Carte Lovelace pour afficher les groupes et leurs membres présents.
+Groupexa embarque une carte Lovelace dédiée, utilisable par **tous les utilisateurs** (100 % lecture seule via les états des capteurs, sans commande WebSocket administrateur), compatible thèmes clair/sombre et FR/EN, avec **éditeur visuel** intégré dans le sélecteur de cartes Home Assistant.
+
+<p align="center">
+  <img src="docs/images/carte-groupexa.png" alt="Rendu de la carte custom:groupexa-card en mode carte, mode badges et thème sombre" width="100%">
+</p>
+
+*Rendu réel de `custom:groupexa-card` sur données de démonstration (mode carte, mode badges compact et thème sombre).*
+
+- **Enregistrement automatique de la ressource** : au démarrage, Groupexa enregistre automatiquement `/groupexa_static/groupexa-card.js?v=<hash>` dans les ressources Lovelace (`lovelace.resources`) en mode *storage*, et bascule automatiquement sur `frontend.add_extra_js_url` si Lovelace est en mode YAML ou si les ressources storage sont indisponibles. Aucune manipulation manuelle n'est requise.
+- **Modes disponibles** :
+  - `card` (défaut) : couleur et icône du groupe, compteur `X/Y présent(s)`, indicateur d'horaire actif/inactif, avatars des membres en couleur si `home` et grisés sinon (photo `entity_picture` de l'entité `person.*` ou initiales).
+  - `badges` : bande compacte de badges par groupe.
+
+Exemple YAML :
+
+```yaml
+type: custom:groupexa-card
+title: Présence par groupe
+mode: card # ou "badges"
+show_schedule: true
+entities:
+  - sensor.famille_membres_presents
+  - sensor.jardinier_membres_presents
+```
+
+## 🧩 Cartes et sections masquées par groupe, couleur/icône et photos
+
+Dans le panneau **Groupexa**, chaque groupe dispose désormais d'une **couleur** (palette ou sélecteur libre) et d'une **icône MDI** (éditables dans le panneau et dans l'Options Flow), reprises dans la liste des groupes, la matrice *Qui voit quoi*, la carte et les attributs du capteur (`color`, `icon`). Les photos (`entity_picture`) remplacent les initiales partout dans le panneau.
+
+<p align="center">
+  <img src="docs/images/panneau-groupexa.png" alt="Panneau Groupexa 0.3.0 : avatars, couleur/icône, arborescence sections et cartes" width="100%">
+</p>
+
+*Rendu réel du panneau Groupexa 0.3.0 sur données de démonstration.*
+
+- Sous chaque vue d'un tableau de bord en mode *storage*, l'arborescence **Sections → Cartes** permet de cocher les groupes autorisés à voir une section ou une carte.
+- Groupexa écrit des conditions natives Home Assistant `visibility: [{condition: user, users: [...]}]` avec l'union des membres actifs + **tous les administrateurs**.
+- **Préservation des conditions manuelles** : Groupexa stocke la signature de la condition qu'il gère dans `.storage/groupexa.originals` (section `items`), sans ajouter de clé inconnue dans le YAML Lovelace. Vos conditions posées à la main (état, écran, etc.) sont combinées proprement et restaurées telles quelles à la déliaison ; si une condition `user` manuelle préexistait, un badge la signale et elle est conservée.
+
+## 👁️ Aperçu « en tant que » un membre
+
+L'onglet **Aperçu** du panneau permet à un administrateur de choisir n'importe quel utilisateur Home Assistant et de visualiser exactement ce qu'il voit à l'instant T (calcul lecture seule côté serveur via `groupexa/preview`, réservé aux administrateurs) : groupes actifs/inactifs, vues, sections, cartes et entrées du menu de gauche. Pour un administrateur, l'aperçu confirme qu'il **voit toujours tout**.
+
+<p align="center">
+  <img src="docs/images/apercu-groupexa.png" alt="Onglet Aperçu en tant qu'un membre dans le panneau Groupexa" width="100%">
+</p>
+
+*Rendu réel de l'onglet Aperçu sur données de démonstration.*
+
+## ⏰ Horaires et accès temporaires
+
+Chaque groupe peut activer une restriction horaire et/ou datée (dans le fuseau horaire de Home Assistant) :
+
+- **Période datée** : dates de début (`Du`) et/ou de fin (`Au`).
+- **Plages hebdomadaires récurrentes** : jours de la semaine + heure de début / fin (par exemple mardi et jeudi `09:00–12:00`, plages à cheval sur minuit supportées).
+- En dehors des plages actives, le groupe passe **inactif** : ses membres perdent les vues, sections, cartes et entrées de menu propres à ce groupe (les autres groupes actifs dont ils sont membres continuent de s'appliquer par union, et les administrateurs ne sont jamais restreints).
+- Un **capteur binaire** (`binary_sensor.<groupe>_groupe_actif`) reflète l'état actif/inactif de chaque groupe, et Groupexa planifie automatiquement la resynchronisation au prochain changement de plage.
 
 ## 🧪 Développement
 

@@ -154,11 +154,65 @@ data:
 
 `visible` format expected by the frontend: absent or `true` = everyone, `false` = nobody, `[{user: <user_id>}, ...]` = only these users.
 
-## 🚧 Phase 2 (ideas)
+## 🃏 Lovelace card `custom:groupexa-card`
 
-- "User" conditions on cards and sections, driven by groups.
-- Visibility management for the dashboards themselves.
-- Lovelace card showing groups and their present members.
+Groupexa ships a built-in Lovelace card usable by **all users** (100% read-only via sensor states, no admin WebSocket calls), supporting light/dark themes and FR/EN, with a **visual editor** in the Home Assistant card picker.
+
+<p align="center">
+  <img src="docs/images/carte-groupexa.png" alt="custom:groupexa-card rendered in card mode, badges mode and dark theme" width="100%">
+</p>
+
+*Actual rendering of `custom:groupexa-card` with demo data (card mode, compact badges mode, and dark theme).*
+
+- **Automatic resource registration**: on startup, Groupexa registers `/groupexa_static/groupexa-card.js?v=<hash>` in Lovelace storage resources (`lovelace.resources`), and automatically falls back to `frontend.add_extra_js_url` in YAML mode or when storage resources are unavailable. No manual setup is required.
+- **Modes**:
+  - `card` (default): group color & MDI icon, `X/Y present` counter, active/inactive schedule pill, member avatars in full color when `home` and greyed out otherwise (`person.*` `entity_picture` or initials).
+  - `badges`: compact row of group pills.
+
+YAML example:
+
+```yaml
+type: custom:groupexa-card
+title: Presence by group
+mode: card # or "badges"
+show_schedule: true
+entities:
+  - sensor.family_members_present
+  - sensor.gardener_members_present
+```
+
+## 🧩 Group-hidden cards & sections, color/icon and photos
+
+In the **Groupexa** panel, each group now has a **color** (palette or picker) and an **MDI icon** (editable in the panel and Options Flow), reflected in the group list, the *Who sees what* matrix, the card, and sensor attributes (`color`, `icon`). Person photos (`entity_picture`) replace initials throughout the panel.
+
+<p align="center">
+  <img src="docs/images/panneau-groupexa.png" alt="Groupexa 0.3.0 panel: avatars, color/icon, sections and cards tree" width="100%">
+</p>
+
+*Actual rendering of the Groupexa 0.3.0 panel with demo data.*
+
+- Under each storage dashboard view, a **Sections → Cards** tree lets you select which groups may see a section or card.
+- Groupexa writes native Home Assistant `visibility: [{condition: user, users: [...]}]` conditions with the union of active members + **all administrators**.
+- **Manual condition preservation**: Groupexa tracks the exact condition it manages inside `.storage/groupexa.originals` (`items` section), without adding custom keys to Lovelace YAML. Manual conditions (state, screen, etc.) are preserved and cleanly restored when unlinked; if a manual `user` condition already exists, it is flagged in the panel and kept untouched.
+
+## 👁️ Preview "as" a member
+
+The **Preview** tab lets an administrator pick any Home Assistant user and inspect what they actually see right now (read-only server-side computation via admin-only `groupexa/preview`): active/inactive groups, visible views, sections, cards, and sidebar items. Administrators always show "sees everything".
+
+<p align="center">
+  <img src="docs/images/apercu-groupexa.png" alt="Preview as a member tab in the Groupexa panel" width="100%">
+</p>
+
+*Actual rendering of the Preview tab with demo data.*
+
+## ⏰ Schedules & temporary access
+
+Each group can enable time and/or date restrictions (evaluated in Home Assistant's timezone):
+
+- **Date range**: optional start (`From`) and/or end (`To`) dates.
+- **Recurring weekly windows**: weekdays + start/end time (e.g. Tuesday & Thursday `09:00–12:00`, overnight windows supported).
+- Outside active windows, the group becomes **inactive**: members lose views, sections, cards, and sidebar entries granted only by that group (other active groups still apply via union, and administrators are never restricted).
+- A **binary sensor** (`binary_sensor.<group>_group_active`) tracks whether each group is currently active, and Groupexa automatically resynchronizes at each boundary.
 
 ## 🧪 Development
 

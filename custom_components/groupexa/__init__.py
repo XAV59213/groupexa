@@ -26,9 +26,13 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
+    CONF_COLOR,
     CONF_GROUP,
+    CONF_ICON,
+    CONF_ITEMS,
     CONF_MEMBER,
     CONF_PERSONS,
+    CONF_SCHEDULE,
     CONF_SIDEBAR_MANAGED,
     CONF_SIDEBAR_PANELS,
     CONF_USERS,
@@ -44,7 +48,7 @@ from .websocket_api import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -117,8 +121,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             CONF_USERS: settings[CONF_USERS],
             CONF_PERSONS: settings[CONF_PERSONS],
             CONF_VIEWS: settings[CONF_VIEWS],
+            CONF_ITEMS: settings[CONF_ITEMS],
             CONF_SIDEBAR_MANAGED: settings[CONF_SIDEBAR_MANAGED],
             CONF_SIDEBAR_PANELS: settings[CONF_SIDEBAR_PANELS],
+            CONF_COLOR: settings[CONF_COLOR],
+            CONF_ICON: settings[CONF_ICON],
+            CONF_SCHEDULE: settings[CONF_SCHEDULE],
             key: members,
         }
         # La mise à jour déclenche le rechargement de l'entrée, puis la synchro.
@@ -190,7 +198,9 @@ def _async_watch_panels(hass: HomeAssistant, manager: LovelaceSync) -> None:
             ):
                 return
             try:
-                await manager.sidebar.async_sync(entries, manager.resolve_user_ids)
+                await manager.sidebar.async_sync(
+                    manager.active_group_entries(), manager.resolve_user_ids
+                )
             except Exception:
                 _LOGGER.exception(
                     "Impossible de synchroniser les menus après un changement de panneau"
@@ -253,6 +263,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) ->
                 stop = hass.data.pop(_PANEL_WATCHER, None)
                 if stop is not None:
                     stop()
+                manager.stop_scheduler()
                 async_unregister_panel(hass)
     return unloaded
 

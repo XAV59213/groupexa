@@ -32,12 +32,16 @@
         "data": {
           "users": "Users",
           "persons": "Persons",
-          "views": "Linked views"
+          "views": "Linked views",
+          "icon": "Group icon",
+          "color": "Group color"
         },
         "data_description": {
           "views": "Views of dashboards in storage mode. Format: dashboard > view.",
           "users": "Home Assistant user accounts that belong to the group.",
-          "persons": "person.* entities that belong to the group. They are mapped to a user through their user_id attribute."
+          "persons": "person.* entities that belong to the group. They are mapped to a user through their user_id attribute.",
+          "icon": "MDI icon shown in the panel, sensor and Lovelace card.",
+          "color": "Hex color (e.g. #03a9f4) used in the panel and Lovelace card."
         }
       }
     }
@@ -64,6 +68,31 @@
           },
           "user_ids": {
             "name": "User IDs"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "group_active": {
+        "name": "Group active",
+        "state_attributes": {
+          "group": {
+            "name": "Group"
+          },
+          "schedule_enabled": {
+            "name": "Schedule enabled"
+          },
+          "start_date": {
+            "name": "Start date"
+          },
+          "end_date": {
+            "name": "End date"
+          },
+          "windows": {
+            "name": "Time windows"
+          },
+          "next_change": {
+            "name": "Next change"
           }
         }
       }
@@ -133,6 +162,9 @@
     },
     "dashboard_not_storage": {
       "message": "Dashboard {dashboard} is not in storage mode."
+    },
+    "user_not_found": {
+      "message": "User {user} not found."
     }
   },
   "selector": {

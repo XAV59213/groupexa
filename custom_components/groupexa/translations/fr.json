@@ -32,12 +32,16 @@
         "data": {
           "users": "Utilisateurs",
           "persons": "Personnes",
-          "views": "Vues liées"
+          "views": "Vues liées",
+          "icon": "Icône du groupe",
+          "color": "Couleur du groupe"
         },
         "data_description": {
           "views": "Vues des tableaux de bord en mode storage. Format : tableau de bord › vue.",
           "users": "Comptes utilisateurs Home Assistant membres du groupe.",
-          "persons": "Entités person.* membres du groupe. Elles sont converties en utilisateur via leur attribut user_id."
+          "persons": "Entités person.* membres du groupe. Elles sont converties en utilisateur via leur attribut user_id.",
+          "icon": "Icône MDI affichée dans le panneau, le capteur et la carte Lovelace.",
+          "color": "Couleur hexadécimale (ex. #03a9f4) utilisée dans le panneau et la carte Lovelace."
         }
       }
     }
@@ -64,6 +68,31 @@
           },
           "user_ids": {
             "name": "Identifiants des utilisateurs"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "group_active": {
+        "name": "Groupe actif",
+        "state_attributes": {
+          "group": {
+            "name": "Groupe"
+          },
+          "schedule_enabled": {
+            "name": "Horaires activés"
+          },
+          "start_date": {
+            "name": "Date de début"
+          },
+          "end_date": {
+            "name": "Date de fin"
+          },
+          "windows": {
+            "name": "Plages horaires"
+          },
+          "next_change": {
+            "name": "Prochaine bascule"
           }
         }
       }
@@ -133,6 +162,9 @@
     },
     "dashboard_not_storage": {
       "message": "Le tableau de bord « {dashboard} » n'est pas en mode storage."
+    },
+    "user_not_found": {
+      "message": "Utilisateur {user} introuvable."
     }
   },
   "selector": {

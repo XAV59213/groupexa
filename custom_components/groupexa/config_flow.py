@@ -19,16 +19,23 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
+    CONF_COLOR,
+    CONF_ICON,
+    CONF_ITEMS,
     CONF_NAME,
     CONF_PERSONS,
+    CONF_SCHEDULE,
     CONF_SIDEBAR_MANAGED,
     CONF_SIDEBAR_PANELS,
     CONF_USERS,
     CONF_VIEWS,
+    DEFAULT_COLOR,
+    DEFAULT_ICON,
     DOMAIN,
 )
 from .localization import async_get_labels
 from .lovelace_sync import LovelaceSync, entry_settings, normalize_group_name
+from .schedule import normalize_schedule
 
 
 def _persons_selector() -> selector.EntitySelector:
@@ -123,10 +130,14 @@ class GroupexaConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_USERS: list(dict.fromkeys(data.get(CONF_USERS) or [])),
                 CONF_PERSONS: list(dict.fromkeys(data.get(CONF_PERSONS) or [])),
                 CONF_VIEWS: list(dict.fromkeys(data.get(CONF_VIEWS) or [])),
+                CONF_ITEMS: list(dict.fromkeys(data.get(CONF_ITEMS) or [])),
                 CONF_SIDEBAR_MANAGED: bool(data.get(CONF_SIDEBAR_MANAGED, False)),
                 CONF_SIDEBAR_PANELS: list(
                     dict.fromkeys(data.get(CONF_SIDEBAR_PANELS) or [])
                 ),
+                CONF_COLOR: str(data.get(CONF_COLOR) or DEFAULT_COLOR),
+                CONF_ICON: str(data.get(CONF_ICON) or DEFAULT_ICON),
+                CONF_SCHEDULE: normalize_schedule(data.get(CONF_SCHEDULE)),
             },
         )
 
@@ -153,8 +164,12 @@ class GroupexaOptionsFlow(OptionsFlow):
                     CONF_USERS: list(user_input.get(CONF_USERS) or []),
                     CONF_PERSONS: list(user_input.get(CONF_PERSONS) or []),
                     CONF_VIEWS: list(user_input.get(CONF_VIEWS) or []),
+                    CONF_ITEMS: settings[CONF_ITEMS],
                     CONF_SIDEBAR_MANAGED: settings[CONF_SIDEBAR_MANAGED],
                     CONF_SIDEBAR_PANELS: settings[CONF_SIDEBAR_PANELS],
+                    CONF_COLOR: str(user_input.get(CONF_COLOR) or settings[CONF_COLOR]),
+                    CONF_ICON: str(user_input.get(CONF_ICON) or settings[CONF_ICON]),
+                    CONF_SCHEDULE: settings[CONF_SCHEDULE],
                 }
             )
 
@@ -212,6 +227,12 @@ class GroupexaOptionsFlow(OptionsFlow):
                         mode=selector.SelectSelectorMode.LIST,
                     )
                 ),
+                vol.Optional(
+                    CONF_ICON, default=settings[CONF_ICON]
+                ): selector.IconSelector(),
+                vol.Optional(
+                    CONF_COLOR, default=settings[CONF_COLOR]
+                ): selector.TextSelector(),
             }
         )
         return self.async_show_form(
