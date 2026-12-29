@@ -22,6 +22,8 @@ from .const import (
     CONF_GROUP,
     CONF_MEMBER,
     CONF_PERSONS,
+    CONF_SIDEBAR_MANAGED,
+    CONF_SIDEBAR_PANELS,
     CONF_USERS,
     CONF_VIEWS,
     DOMAIN,
@@ -30,7 +32,7 @@ from .const import (
     SERVICE_SYNC,
 )
 from .frontend import async_register_panel, async_unregister_panel
-from .lovelace_sync import LovelaceSync, entry_settings
+from .lovelace_sync import LovelaceSync, entry_settings, normalize_group_name
 from .websocket_api import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
@@ -108,6 +110,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             CONF_USERS: settings[CONF_USERS],
             CONF_PERSONS: settings[CONF_PERSONS],
             CONF_VIEWS: settings[CONF_VIEWS],
+            CONF_SIDEBAR_MANAGED: settings[CONF_SIDEBAR_MANAGED],
+            CONF_SIDEBAR_PANELS: settings[CONF_SIDEBAR_PANELS],
             key: members,
         }
         # La mise à jour déclenche le rechargement de l'entrée, puis la synchro.
@@ -151,6 +155,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) -
         hass.config_entries.async_update_entry(
             entry,
             data=data,
+            unique_id=normalize_group_name(entry.title),
             minor_version=2,
         )
         _LOGGER.debug("Entrée Groupexa %s migrée vers le format 1.2", entry.entry_id)

@@ -155,7 +155,10 @@ async def test_ws_crud_groups_members_views_and_yaml_dashboard(
     resp = await client.receive_json()
     assert resp["success"] is True
     jardinier_id = resp["result"]["entry_id"]
-    assert views_of(lovelace_storage)[1]["visible"] == [{"user": "u-marie"}]
+    expected_marie = sorted([hass_admin_user.id, "u-marie"])
+    assert views_of(lovelace_storage)[1]["visible"] == [
+        {"user": uid} for uid in expected_marie
+    ]
 
     # Refus doublon
     await client.send_json(
@@ -192,7 +195,9 @@ async def test_ws_crud_groups_members_views_and_yaml_dashboard(
     )
     resp = await client.receive_json()
     assert resp["success"] is True
-    expected = [{"user": "u-marie"}, {"user": "u-sam"}]
+    expected = [
+        {"user": uid} for uid in sorted([hass_admin_user.id, "u-marie", "u-sam"])
+    ]
     assert views_of(lovelace_storage)[1]["visible"] == expected
     assert views_of(lovelace_storage, "lovelace.autre")[0]["visible"] == expected
 
@@ -212,7 +217,7 @@ async def test_ws_crud_groups_members_views_and_yaml_dashboard(
 
 
 async def test_ws_backups_list_and_restore(
-    hass: HomeAssistant, lovelace_storage, hass_ws_client
+    hass: HomeAssistant, lovelace_storage, hass_ws_client, hass_admin_user
 ) -> None:
     """Liste et restauration d'une sauvegarde de dashboard + refus path traversal."""
     await setup_lovelace(hass)
@@ -222,7 +227,10 @@ async def test_ws_backups_list_and_restore(
             f.unlink()
 
     await _setup_entry(hass, "Jardinier", users=["u-jardin"], views=["lovelace|jardin"])
-    assert views_of(lovelace_storage)[1]["visible"] == [{"user": "u-jardin"}]
+    expected_jardin = sorted([hass_admin_user.id, "u-jardin"])
+    assert views_of(lovelace_storage)[1]["visible"] == [
+        {"user": uid} for uid in expected_jardin
+    ]
 
     client = await hass_ws_client(hass)
     await client.send_json({"id": 1, "type": f"{DOMAIN}/backups/list"})

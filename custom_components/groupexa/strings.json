@@ -20,7 +20,7 @@
       "name_required": "The group name is required."
     },
     "abort": {
-      "already_configured": "A group with this name already exists.",
+      "already_configured": "This group already exists. Delete it first to recreate it.",
       "name_required": "The group name is required."
     }
   },
@@ -117,7 +117,7 @@
       "message": "Could not save dashboard {dashboard}: {error}."
     },
     "group_exists": {
-      "message": "A group named {group} already exists."
+      "message": "The group \"{group}\" already exists. Delete it first to recreate it."
     },
     "name_required": {
       "message": "The group name is required."

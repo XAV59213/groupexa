@@ -58,6 +58,7 @@ class GroupexaPanel extends HTMLElement {
     this._busy = false;
     this._activeTab = "groups";
     this._matrixMode = "group";
+    this._matrixAxis = "views";
     this._selectedId = null;
     this._draft = null;
     this._dirty = false;
@@ -112,6 +113,12 @@ class GroupexaPanel extends HTMLElement {
       navigator.language ||
       "en";
     return String(raw).toLowerCase().startsWith("fr") ? "fr" : "en";
+  }
+
+  _panelTitle(panel) {
+    if (!panel) return "";
+    const localized = this._hass?.localize?.(`panel.${panel.title}`);
+    return localized || panel.title || panel.url_path;
   }
 
   _t(key, vars = {}) {
@@ -190,6 +197,8 @@ class GroupexaPanel extends HTMLElement {
       users: new Set(group.users || []),
       persons: new Set(group.persons || []),
       views: new Set(group.views || []),
+      sidebar_managed: Boolean(group.sidebar_managed),
+      sidebar_panels: new Set(group.sidebar_panels || []),
     };
     this._dirty = false;
   }
@@ -231,6 +240,8 @@ class GroupexaPanel extends HTMLElement {
         users: Array.from(this._draft.users),
         persons: Array.from(this._draft.persons),
         views: Array.from(this._draft.views),
+        sidebar_managed: Boolean(this._draft.sidebar_managed),
+        sidebar_panels: Array.from(this._draft.sidebar_panels),
       });
       this._applyState(res.state, group.entry_id);
       this._showToast(this._t("toast_saved", { name: group.name }));
@@ -327,6 +338,13 @@ class GroupexaPanel extends HTMLElement {
                     )}</span>
                     <span class="pill muted">${escapeHtml(
                       this._t("views_count", { count: (g.views || []).length })
+                    )}</span>
+                    <span class="pill ${g.sidebar_managed ? "" : "muted"}">${escapeHtml(
+                      g.sidebar_managed
+                        ? this._t("sidebar_count", {
+                            count: (g.sidebar_panels || []).length,
+                          })
+                        : this._t("sidebar_unmanaged_pill")
                     )}</span>
                   </div>
                 </div>
@@ -495,6 +513,8 @@ class GroupexaPanel extends HTMLElement {
           ${yamlNote}
           <div class="dash-grid">${dashboardsHtml}</div>
         </section>
+
+        ${this._renderSidebarEditorSection()}
       `;
     }
 
@@ -506,9 +526,191 @@ class GroupexaPanel extends HTMLElement {
     `;
   }
 
+  _renderSidebarEditorSection() {
+    const allPanels = (this._state?.sidebar_panels || []).filter(
+      (p) => !p.require_admin
+    );
+    const managed = Boolean(this._draft?.sidebar_managed);
+    const managedChecked = managed ? "checked" : "";
+    let bodyHtml = "";
+    if (!managed) {
+      bodyHtml = `<div class="hint">${escapeHtml(
+        this._t("sidebar_unmanaged_hint")
+      )}</div>`;
+    } else if (!allPanels.length) {
+      bodyHtml = `<div class="muted-text">${escapeHtml(
+        this._t("sidebar_no_panels")
+      )}</div>`;
+    } else {
+      const checks = allPanels
+        .map((p) => {
+          const checked = this._draft.sidebar_panels.has(p.url_path)
+            ? "checked"
+            : "";
+          const iconHtml = p.icon
+            ? `<ha-icon icon="${escapeHtml(p.icon)}" class="panel-icon"></ha-icon>`
+            : "";
+          return `
+            <label class="check-row">
+              <input type="checkbox" data-kind="sidebar_panel" value="${escapeHtml(
+                p.url_path
+              )}" ${checked} />
+              ${iconHtml}
+              <span class="check-label">${escapeHtml(
+                this._panelTitle(p)
+              )}</span>
+              <span class="sub-id">${escapeHtml(p.url_path)}</span>
+            </label>
+          `;
+        })
+        .join("");
+      bodyHtml = `
+        <div class="hint">${escapeHtml(this._t("sidebar_managed_hint"))}</div>
+        <div class="check-list">${checks}</div>
+      `;
+    }
+
+    return `
+      <section class="card">
+        <h3>${escapeHtml(this._t("section_sidebar"))}</h3>
+        <label class="check-row toggle-row">
+          <input type="checkbox" id="gx-sidebar-managed" ${managedChecked} />
+          <span class="check-label"><strong>${escapeHtml(
+            this._t("sidebar_manage_toggle")
+          )}</strong></span>
+        </label>
+        ${bodyHtml}
+      </section>
+    `;
+  }
+
   _renderMatrixTab() {
     const groups = this._state?.groups || [];
     const users = this._state?.users || [];
+    const byGroup = this._matrixMode === "group";
+    const isSidebarAxis = this._matrixAxis === "sidebar";
+    const cols = byGroup ? groups : users;
+
+    const toolbar = `
+      <div class="matrix-toolbar">
+        <div class="matrix-group">
+          <button class="btn ${!isSidebarAxis ? "primary" : ""}" data-axis="views">${escapeHtml(
+            this._t("matrix_axis_views")
+          )}</button>
+          <button class="btn ${isSidebarAxis ? "primary" : ""}" data-axis="sidebar">${escapeHtml(
+            this._t("matrix_axis_sidebar")
+          )}</button>
+        </div>
+        <div class="matrix-group">
+          <button class="btn ${byGroup ? "primary" : ""}" data-matrix="group">${escapeHtml(
+            this._t("matrix_by_group")
+          )}</button>
+          <button class="btn ${!byGroup ? "primary" : ""}" data-matrix="user">${escapeHtml(
+            this._t("matrix_by_user")
+          )}</button>
+        </div>
+      </div>
+    `;
+
+    const headCols = cols
+      .map((c) => {
+        const adminBadge =
+          !byGroup && c.is_admin
+            ? ` <span class="tag">${escapeHtml(this._t("badge_admin"))}</span>`
+            : "";
+        return `<th>${escapeHtml(c.name)}${adminBadge}</th>`;
+      })
+      .join("");
+
+    if (isSidebarAxis) {
+      const panels = this._state?.sidebar_panels || [];
+      if (!panels.length) {
+        return `<div class="card">${toolbar}<div class="empty">${escapeHtml(
+          this._t("matrix_sidebar_empty")
+        )}</div></div>`;
+      }
+
+      const anyGroupManagesSidebar = groups.some((g) => g.sidebar_managed);
+      const bodyRows = panels
+        .map((panel) => {
+          const iconHtml = panel.icon
+            ? `<ha-icon icon="${escapeHtml(panel.icon)}" class="panel-icon"></ha-icon> `
+            : "";
+          const statusClass = panel.require_admin
+            ? ""
+            : anyGroupManagesSidebar
+              ? "ok"
+              : "muted";
+          const statusText = panel.require_admin
+            ? this._t("badge_admin")
+            : anyGroupManagesSidebar
+              ? this._t("matrix_sidebar_managed")
+              : this._t("matrix_sidebar_unmanaged");
+
+          const cells = cols
+            .map((c) => {
+              let canSee = false;
+              if (byGroup) {
+                if (panel.require_admin) {
+                  canSee = false;
+                } else if (!c.sidebar_managed) {
+                  canSee = true;
+                } else {
+                  canSee = (c.sidebar_panels || []).includes(panel.url_path);
+                }
+              } else {
+                if (c.is_admin) {
+                  canSee = true;
+                } else if (panel.require_admin) {
+                  canSee = false;
+                } else if (c.sidebar_managed) {
+                  canSee = (c.sidebar_visible_panels || []).includes(
+                    panel.url_path
+                  );
+                } else {
+                  canSee = true;
+                }
+              }
+              return `<td class="cell-mark ${canSee ? "yes" : "no"}">${
+                canSee ? "✓" : "—"
+              }</td>`;
+            })
+            .join("");
+
+          return `
+            <tr>
+              <td>
+                ${iconHtml}<strong>${escapeHtml(this._panelTitle(panel))}</strong>
+                <span class="sub-id">${escapeHtml(panel.url_path)}</span>
+              </td>
+              <td><span class="tag ${statusClass}">${escapeHtml(
+                statusText
+              )}</span></td>
+              ${cells}
+            </tr>
+          `;
+        })
+        .join("");
+
+      return `
+        <div class="card">
+          ${toolbar}
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>${escapeHtml(this._t("matrix_panel_col"))}</th>
+                  <th>${escapeHtml(this._t("matrix_status_col"))}</th>
+                  ${headCols}
+                </tr>
+              </thead>
+              <tbody>${bodyRows}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
     const dashboards = (this._state?.dashboards || []).filter(
       (d) => d.editable
     );
@@ -520,17 +722,10 @@ class GroupexaPanel extends HTMLElement {
     }
 
     if (!rows.length) {
-      return `<div class="card empty">${escapeHtml(
+      return `<div class="card">${toolbar}<div class="empty">${escapeHtml(
         this._t("matrix_empty")
-      )}</div>`;
+      )}</div></div>`;
     }
-
-    const byGroup = this._matrixMode === "group";
-    const cols = byGroup ? groups : users;
-
-    const headCols = cols
-      .map((c) => `<th>${escapeHtml(c.name)}</th>`)
-      .join("");
 
     const bodyRows = rows
       .map(({ dashboard, view }) => {
@@ -555,6 +750,8 @@ class GroupexaPanel extends HTMLElement {
             let canSee = false;
             if (byGroup) {
               canSee = linkedIds.has(c.entry_id);
+            } else if (c.is_admin) {
+              canSee = true;
             } else if (view.visible_mode === "all") {
               canSee = true;
             } else if (view.visible_mode === "users") {
@@ -584,18 +781,7 @@ class GroupexaPanel extends HTMLElement {
 
     return `
       <div class="card">
-        <div class="matrix-toolbar">
-          <button class="btn ${
-            byGroup ? "primary" : ""
-          }" data-matrix="group">${escapeHtml(
-      this._t("matrix_by_group")
-    )}</button>
-          <button class="btn ${
-            !byGroup ? "primary" : ""
-          }" data-matrix="user">${escapeHtml(
-      this._t("matrix_by_user")
-    )}</button>
-        </div>
+        ${toolbar}
         <div class="table-wrap">
           <table>
             <thead>
@@ -633,7 +819,13 @@ class GroupexaPanel extends HTMLElement {
                 .map(
                   (b) => `
                 <tr>
-                  <td><strong>${escapeHtml(b.dashboard)}</strong></td>
+                  <td><span class="tag ${
+            b.kind === "sidebar" ? "warn" : "muted"
+          }">${escapeHtml(
+            b.kind === "sidebar"
+              ? this._t("backup_kind_sidebar")
+              : this._t("backup_kind_dashboard")
+          )}</span> <strong>${escapeHtml(b.dashboard)}</strong></td>
                   <td>${escapeHtml(formatDate(b.saved_at, lang))}</td>
                   <td><code>${escapeHtml(b.filename)}</code></td>
                   <td>${escapeHtml(formatSize(b.size))}</td>
@@ -938,7 +1130,10 @@ class GroupexaPanel extends HTMLElement {
         .dash-views { display: flex; flex-direction: column; gap: 4px; padding-left: 4px; }
         .hint, .muted-text { font-size: 13px; color: var(--secondary-text-color); margin: 0 0 12px; }
         .empty { text-align: center; padding: 28px 16px; color: var(--secondary-text-color); }
-        .matrix-toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
+        .panel-icon { --mdc-icon-size: 18px; vertical-align: middle; color: var(--secondary-text-color); }
+        .toggle-row { margin-bottom: 10px; }
+        .matrix-group { display: flex; gap: 6px; flex-wrap: wrap; }
+        .matrix-toolbar { justify-content: space-between; flex-wrap: wrap; display: flex; gap: 8px; margin-bottom: 12px; }
         .table-wrap { overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; font-size: 13px; }
         th, td {
@@ -1093,6 +1288,20 @@ class GroupexaPanel extends HTMLElement {
       });
     });
 
+    root.querySelectorAll("[data-axis]").forEach((el) => {
+      el.addEventListener("click", () => {
+        this._matrixAxis = el.dataset.axis;
+        this._render();
+      });
+    });
+
+    root.getElementById("gx-sidebar-managed")?.addEventListener("change", (ev) => {
+      if (!this._draft) return;
+      this._draft.sidebar_managed = Boolean(ev.target.checked);
+      this._dirty = true;
+      this._render();
+    });
+
     root.querySelectorAll("[data-select]").forEach((el) => {
       el.addEventListener("click", (ev) => {
         if (ev.target.closest("button")) return;
@@ -1148,7 +1357,9 @@ class GroupexaPanel extends HTMLElement {
             ? this._draft.users
             : kind === "person"
               ? this._draft.persons
-              : this._draft.views;
+              : kind === "sidebar_panel"
+                ? this._draft.sidebar_panels
+                : this._draft.views;
         if (el.checked) bucket.add(el.value);
         else bucket.delete(el.value);
         this._dirty = true;

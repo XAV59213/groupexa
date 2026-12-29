@@ -17,11 +17,18 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import callback
 from homeassistant.helpers import selector
-from homeassistant.util import slugify
 
-from .const import CONF_NAME, CONF_PERSONS, CONF_USERS, CONF_VIEWS, DOMAIN
+from .const import (
+    CONF_NAME,
+    CONF_PERSONS,
+    CONF_SIDEBAR_MANAGED,
+    CONF_SIDEBAR_PANELS,
+    CONF_USERS,
+    CONF_VIEWS,
+    DOMAIN,
+)
 from .localization import async_get_labels
-from .lovelace_sync import LovelaceSync, entry_settings
+from .lovelace_sync import LovelaceSync, entry_settings, normalize_group_name
 
 
 def _persons_selector() -> selector.EntitySelector:
@@ -54,8 +61,18 @@ class GroupexaConfigFlow(ConfigFlow, domain=DOMAIN):
             if not name:
                 errors[CONF_NAME] = "name_required"
             else:
-                await self.async_set_unique_id(slugify(name))
+                norm = normalize_group_name(name)
+                await self.async_set_unique_id(norm)
                 self._abort_if_unique_id_configured()
+                for existing in self._async_current_entries():
+                    if (
+                        existing.unique_id == norm
+                        or normalize_group_name(existing.title) == norm
+                    ):
+                        return self.async_abort(
+                            reason="already_configured",
+                            description_placeholders={"group": name},
+                        )
                 return self.async_create_entry(
                     title=name,
                     data={
@@ -87,8 +104,18 @@ class GroupexaConfigFlow(ConfigFlow, domain=DOMAIN):
         name = str(data.get(CONF_NAME, "")).strip()
         if not name:
             return self.async_abort(reason="name_required")
-        await self.async_set_unique_id(slugify(name))
+        norm = normalize_group_name(name)
+        await self.async_set_unique_id(norm)
         self._abort_if_unique_id_configured()
+        for existing in self._async_current_entries():
+            if (
+                existing.unique_id == norm
+                or normalize_group_name(existing.title) == norm
+            ):
+                return self.async_abort(
+                    reason="already_configured",
+                    description_placeholders={"group": name},
+                )
         return self.async_create_entry(
             title=name,
             data={
@@ -96,6 +123,10 @@ class GroupexaConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_USERS: list(dict.fromkeys(data.get(CONF_USERS) or [])),
                 CONF_PERSONS: list(dict.fromkeys(data.get(CONF_PERSONS) or [])),
                 CONF_VIEWS: list(dict.fromkeys(data.get(CONF_VIEWS) or [])),
+                CONF_SIDEBAR_MANAGED: bool(data.get(CONF_SIDEBAR_MANAGED, False)),
+                CONF_SIDEBAR_PANELS: list(
+                    dict.fromkeys(data.get(CONF_SIDEBAR_PANELS) or [])
+                ),
             },
         )
 
@@ -122,6 +153,8 @@ class GroupexaOptionsFlow(OptionsFlow):
                     CONF_USERS: list(user_input.get(CONF_USERS) or []),
                     CONF_PERSONS: list(user_input.get(CONF_PERSONS) or []),
                     CONF_VIEWS: list(user_input.get(CONF_VIEWS) or []),
+                    CONF_SIDEBAR_MANAGED: settings[CONF_SIDEBAR_MANAGED],
+                    CONF_SIDEBAR_PANELS: settings[CONF_SIDEBAR_PANELS],
                 }
             )
 

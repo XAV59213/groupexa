@@ -31,6 +31,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import unicodedata
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -51,6 +52,8 @@ from .const import (
     BACKUP_DIR,
     BACKUP_KEEP,
     CONF_PERSONS,
+    CONF_SIDEBAR_MANAGED,
+    CONF_SIDEBAR_PANELS,
     CONF_USERS,
     CONF_VIEWS,
     DEFAULT_DASHBOARD,
@@ -60,10 +63,19 @@ from .const import (
     VIEW_SEP,
 )
 from .localization import async_get_labels
+from .sidebar_sync import SidebarSync
 
 _LOGGER = logging.getLogger(__name__)
 
 _MISSING = object()
+
+
+def normalize_group_name(name: str) -> str:
+    """Normalise un nom de groupe (casse, espaces multiples et accents)."""
+    collapsed = " ".join(name.strip().split())
+    decomposed = unicodedata.normalize("NFKD", collapsed)
+    without_accents = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return slugify(without_accents)
 
 
 def make_view_key(dashboard: str | None, view: str) -> str:
@@ -98,13 +110,17 @@ def find_view(views: list[Any], ref: str) -> tuple[int, dict[str, Any]] | None:
     return None
 
 
-def entry_settings(entry: ConfigEntry) -> dict[str, list[str]]:
+def entry_settings(entry: ConfigEntry) -> dict[str, Any]:
     """Retourne la configuration effective d'un groupe (options > données)."""
     merged = {**entry.data, **entry.options}
     return {
         CONF_USERS: list(merged.get(CONF_USERS) or []),
         CONF_PERSONS: list(merged.get(CONF_PERSONS) or []),
         CONF_VIEWS: list(merged.get(CONF_VIEWS) or []),
+        CONF_SIDEBAR_MANAGED: bool(merged.get(CONF_SIDEBAR_MANAGED, False)),
+        CONF_SIDEBAR_PANELS: list(
+            dict.fromkeys(str(p) for p in (merged.get(CONF_SIDEBAR_PANELS) or []) if p)
+        ),
     }
 
 
@@ -120,6 +136,7 @@ class LovelaceSync:
         self.excluded_entries: set[str] = set()
         self.loaded_entries: set[str] = set()
         self.last_result: dict[str, Any] = {}
+        self.sidebar = SidebarSync(hass)
 
     # ------------------------------------------------------------------ groupes
     @callback
@@ -136,9 +153,9 @@ class LovelaceSync:
         """Retrouve un groupe par entry_id, titre ou slug du titre."""
         wanted = group.strip()
         for entry in self.hass.config_entries.async_entries(DOMAIN):
-            if wanted in (entry.entry_id, entry.title) or slugify(
+            if wanted in (entry.entry_id, entry.title) or normalize_group_name(
                 entry.title
-            ) == slugify(wanted):
+            ) == normalize_group_name(wanted):
                 return entry
         return None
 
@@ -374,11 +391,30 @@ class LovelaceSync:
                     size = path.stat().st_size
                 except (OSError, ValueError):
                     continue
-                if not isinstance(raw, dict) or not isinstance(raw.get("config"), dict):
+                if not isinstance(raw, dict):
+                    continue
+                if raw.get("kind") == "sidebar" and isinstance(raw.get("user_id"), str):
+                    user_name = str(raw.get("user_name") or raw["user_id"])
+                    items.append(
+                        {
+                            "filename": path.name,
+                            "kind": "sidebar",
+                            "dashboard": f"sidebar:{user_name}",
+                            "user_id": raw["user_id"],
+                            "user_name": user_name,
+                            "saved_at": str(
+                                raw.get("created_at") or raw.get("saved_at") or ""
+                            ),
+                            "size": size,
+                        }
+                    )
+                    continue
+                if not isinstance(raw.get("config"), dict):
                     continue
                 items.append(
                     {
                         "filename": path.name,
+                        "kind": "dashboard",
                         "dashboard": str(raw.get("dashboard") or ""),
                         "saved_at": str(raw.get("saved_at") or ""),
                         "size": size,
@@ -425,6 +461,9 @@ class LovelaceSync:
                     translation_key="backup_invalid",
                     translation_placeholders={"filename": filename},
                 ) from err
+
+            if isinstance(raw, dict) and raw.get("kind") == "sidebar":
+                return await self.sidebar.async_restore_backup(clean, raw)
 
             if (
                 not isinstance(raw, dict)
@@ -538,6 +577,15 @@ class LovelaceSync:
                 desired.setdefault(make_view_key(dashboard, view), set()).update(users)
         return desired
 
+    async def async_active_admin_ids(self) -> set[str]:
+        """Retourne les user_id de tous les administrateurs actifs (hors système)."""
+        users = await self.hass.auth.async_get_users()
+        return {
+            user.id
+            for user in users
+            if user.is_admin and user.is_active and not user.system_generated
+        }
+
     async def async_sync(self) -> dict[str, Any]:
         """Recalcule la visibilité de toutes les vues liées."""
         async with self._lock:
@@ -546,6 +594,7 @@ class LovelaceSync:
     async def _async_sync_locked(self) -> dict[str, Any]:
         originals = await self._async_load_originals()
         desired = self.desired_visibility()
+        admin_ids = await self.async_active_admin_ids()
         result: dict[str, Any] = {
             "updated": [],
             "restored": [],
@@ -620,7 +669,10 @@ class LovelaceSync:
                             else {"present": True, "value": deepcopy(current)}
                         )
                         originals_changed = True
-                    target: Any = [{"user": uid} for uid in sorted(desired[key])]
+                    # Règle ferme : un administrateur actif voit toujours toutes les vues.
+                    target: Any = [
+                        {"user": uid} for uid in sorted(desired[key] | admin_ids)
+                    ]
                     if current is not _MISSING and current == target:
                         result["unchanged"].append(key)
                         continue
@@ -664,6 +716,12 @@ class LovelaceSync:
             labels = await async_get_labels(self.hass)
             for skipped in result["skipped"]:
                 skipped["message"] = labels[f"skip_reason.{skipped['reason']}"]
+
+        sidebar_result = await self.sidebar.async_sync(
+            self.group_entries(), self.resolve_user_ids
+        )
+        result["sidebar"] = sidebar_result
+        result["backups"].extend(sidebar_result["backups"])
 
         self.last_result = result
         return result

@@ -24,7 +24,7 @@ Home Assistant ne connaît que deux niveaux d'utilisateurs : *administrateur* et
 
 Quand un membre est ajouté ou retiré d'un groupe, **toutes les vues liées à ce groupe sont mises à jour d'un coup**.
 
-> ⚠️ **Avertissement sécurité** : masquer une vue **n'est pas une sécurité**. La visibilité d'une vue est une simple règle d'affichage côté interface. Un utilisateur non administrateur peut toujours lire les états des entités via l'API de Home Assistant (et donc voir les données même si la vue est masquée). N'utilisez pas Groupexa pour protéger des informations sensibles.
+> ⚠️ **Avertissement sécurité** : masquer une vue ou une entrée du menu de gauche **n'est pas une sécurité**. Ce sont de simples règles d'affichage côté interface : un utilisateur non administrateur peut toujours lire les états des entités via l'API de Home Assistant ou ouvrir une page directement par son URL (par exemple `/history` ou `/logbook`). Seuls les panneaux marqués `require_admin` sont réellement protégés par Home Assistant. N'utilisez pas Groupexa pour protéger des informations sensibles.
 
 ## ✨ Fonctionnalités
 
@@ -120,6 +120,25 @@ data:
   group: Famille
   member: person.marie
 ```
+
+## 🧭 Menu de gauche (barre latérale) et règle administrateur
+
+- **Menu de gauche par groupe (optionnel, non géré par défaut)** : dans le panneau **Groupexa**, chaque groupe dispose d'une section *Menu de gauche* permettant de cocher les entrées visibles pour ses membres non administrateurs.
+- **Union multi-groupes** : si un utilisateur non-admin appartient à plusieurs groupes gérant la barre latérale, il voit l'**union** des panneaux autorisés par ces groupes.
+- **Méthode serveur temps réel** : Groupexa passe par le stockage utilisateur officiel du composant `frontend` (`async_user_store(hass, user_id)`, clé `sidebar`, fichier `.storage/frontend.user_data_<user_id>`), ce qui persiste `hiddenPanels` et notifie immédiatement les navigateurs abonnés via WebSocket.
+- **Sauvegarde et restauration** : l'état d'origine du menu de chaque utilisateur est conservé dans `.storage/groupexa.sidebar_originals` (restauré dès qu'il n'est plus géré) et une copie horodatée est enregistrée dans `<config>/groupexa_backups/` avant chaque écriture.
+- **Règle ferme — un administrateur voit toujours tout** :
+  - Tout administrateur actif (hors comptes système) est automatiquement inclus dans la liste `visible` de **chaque vue gérée** par Groupexa, même s'il n'appartient pas au groupe lié.
+  - Aucune restriction `hiddenPanels` n'est jamais appliquée à un administrateur dans le menu de gauche, même s'il est membre d'un groupe.
+  - Si un utilisateur change de rôle (devient ou cesse d'être administrateur), le prochain `groupexa.sync` (ou redémarrage) recalcule automatiquement ses vues et sa barre latérale.
+- **Pas de doublons** : un groupe existant ne peut pas être recréé ni renommé vers un nom déjà pris (comparaison insensible à la casse, aux espaces multiples et aux accents) ; il faut d'abord le supprimer.
+
+### Limites connues du menu de gauche
+
+- Masquer une entrée du menu n'empêche pas d'accéder à la page en tapant son URL dans le navigateur ; seuls les panneaux `require_admin` sont réellement bloqués par Home Assistant.
+- Le panneau par défaut de l'utilisateur (généralement `lovelace` / Aperçu) est toujours affiché par Home Assistant et ne peut pas être masqué.
+- Un utilisateur peut toujours modifier sa barre latérale depuis son interface (*Modifier la barre latérale*) ; ses modifications locales seront remplacées lors de la prochaine synchronisation Groupexa (`groupexa.sync`, modification d'un groupe ou redémarrage).
+- Cette gestion repose sur les préférences synchronisées `frontend.user_data_<user_id>` (Home Assistant 2025/2026+) ; elle ne modifie pas le `localStorage` local d'anciennes versions.
 
 ## 🛠️ Comment la visibilité des vues est écrite
 

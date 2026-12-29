@@ -87,7 +87,10 @@ async def test_admin_is_accepted(
     elif service == "remove_member":
         assert entry.options["users"] == []
         assert "visible" in views_of(lovelace_storage)[1]
-        assert views_of(lovelace_storage)[1]["visible"] == []
+        # Règle ferme : un administrateur actif voit toujours la vue.
+        assert views_of(lovelace_storage)[1]["visible"] == [
+            {"user": hass_admin_user.id}
+        ]
 
 
 async def test_internal_call_without_user_is_accepted(

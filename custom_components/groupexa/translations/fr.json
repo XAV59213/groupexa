@@ -20,7 +20,7 @@
       "name_required": "Le nom du groupe est obligatoire."
     },
     "abort": {
-      "already_configured": "Un groupe portant ce nom existe déjà.",
+      "already_configured": "Ce groupe existe déjà. Supprimez-le d'abord pour le recréer.",
       "name_required": "Le nom du groupe est obligatoire."
     }
   },
@@ -117,7 +117,7 @@
       "message": "Impossible d'enregistrer le tableau de bord {dashboard} : {error}."
     },
     "group_exists": {
-      "message": "Un groupe portant le nom « {group} » existe déjà."
+      "message": "Le groupe « {group} » existe déjà. Supprimez-le d'abord pour le recréer."
     },
     "name_required": {
       "message": "Le nom du groupe est obligatoire."

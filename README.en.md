@@ -121,6 +121,25 @@ data:
   member: person.marie
 ```
 
+## 🧭 Left sidebar menu and administrator rule
+
+- **Per-group sidebar management (optional, unmanaged by default)**: in the **Groupexa** panel, each group has a *Left sidebar menu* section to pick which entries non-admin members can see.
+- **Multi-group union**: if a non-admin user belongs to several groups that manage the sidebar, they see the **union** of panels allowed by those groups.
+- **Real-time server-side method**: Groupexa uses the official `frontend` component user store (`async_user_store(hass, user_id)`, `sidebar` key, `.storage/frontend.user_data_<user_id>`), persisting `hiddenPanels` and pushing live WebSocket updates to subscribed clients.
+- **Backup and restore**: each user's original sidebar state is saved in `.storage/groupexa.sidebar_originals` (restored when they are no longer managed) and a timestamped backup is written to `<config>/groupexa_backups/` before every change.
+- **Firm rule — administrators always see everything**:
+  - Every active non-system administrator is automatically added to the `visible` list of **every view managed** by Groupexa, even if they are not in the linked group(s).
+  - Administrators are never restricted in the left sidebar, even when they belong to a group with sidebar management enabled.
+  - If a user's admin status changes, the next `groupexa.sync` (or startup) automatically recomputes both views and sidebar.
+- **No duplicate groups**: an existing group cannot be recreated or renamed to an already-taken name (comparison ignores case, extra spaces, and accents); delete it first to recreate it.
+
+### Known sidebar limitations
+
+- Hiding a sidebar entry does not prevent opening the page directly via its URL; only `require_admin` panels are truly blocked by Home Assistant.
+- A user's default panel (usually `lovelace` / Overview) is always displayed by Home Assistant and cannot be hidden.
+- A user can still customize their sidebar locally (*Edit sidebar*); local changes will be overwritten on the next Groupexa sync (`groupexa.sync`, group update, or restart).
+- This feature relies on synced `frontend.user_data_<user_id>` preferences (Home Assistant 2025/2026+) and does not touch legacy browser `localStorage` on older versions.
+
 ## 🛠️ How view visibility is written
 
 - Groupexa never writes directly to `.storage` files. It uses the Lovelace objects already loaded by Home Assistant (`hass.data[LOVELACE_DATA].dashboards`): `async_load()` to read and `async_save()` to write.

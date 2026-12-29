@@ -11,6 +11,8 @@ CONF_NAME: Final = "name"
 CONF_USERS: Final = "users"
 CONF_PERSONS: Final = "persons"
 CONF_VIEWS: Final = "views"
+CONF_SIDEBAR_MANAGED: Final = "sidebar_managed"
+CONF_SIDEBAR_PANELS: Final = "sidebar_panels"
 CONF_GROUP: Final = "group"
 CONF_MEMBER: Final = "member"
 
@@ -34,10 +36,14 @@ PANEL_ICON: Final = "mdi:account-group"
 STATIC_URL_BASE: Final = "/groupexa_static"
 PANEL_FILENAME: Final = "groupexa-panel.js"
 
-# Stockage interne (visibilité d'origine des vues gérées)
+# Stockage interne (visibilité d'origine des vues et sidebars gérées)
 STORAGE_KEY: Final = f"{DOMAIN}.originals"
+SIDEBAR_STORAGE_KEY: Final = f"{DOMAIN}.sidebar_originals"
 STORAGE_VERSION: Final = 1
 
-# Dossier de sauvegarde des dashboards avant écriture (dans le dossier config)
+# Clé utilisée par le composant frontend pour les préférences du menu latéral
+FRONTEND_SIDEBAR_KEY: Final = "sidebar"
+
+# Dossier de sauvegarde avant écriture (dans le dossier config)
 BACKUP_DIR: Final = f"{DOMAIN}_backups"
 BACKUP_KEEP: Final = 20

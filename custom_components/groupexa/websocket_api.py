@@ -22,12 +22,15 @@ from homeassistant.util import slugify
 from .const import (
     CONF_NAME,
     CONF_PERSONS,
+    CONF_SIDEBAR_MANAGED,
+    CONF_SIDEBAR_PANELS,
     CONF_USERS,
     CONF_VIEWS,
     DOMAIN,
     SOURCE_PANEL,
 )
-from .lovelace_sync import LovelaceSync, entry_settings
+from .lovelace_sync import LovelaceSync, entry_settings, normalize_group_name
+from .sidebar_sync import list_sidebar_panels
 
 
 def _manager(hass: HomeAssistant) -> LovelaceSync:
@@ -71,6 +74,11 @@ async def _async_build_state(hass: HomeAssistant) -> dict[str, Any]:
     """Construit l'état complet consommé par le panneau latéral."""
     manager = _manager(hass)
 
+    sidebar_panels = list_sidebar_panels(hass)
+    all_panel_paths = [p["url_path"] for p in sidebar_panels]
+    desired_sidebar = await manager.sidebar.async_desired_sidebar(
+        manager.group_entries(), manager.resolve_user_ids
+    )
     users_raw = await hass.auth.async_get_users()
     users = [
         {
@@ -79,6 +87,16 @@ async def _async_build_state(hass: HomeAssistant) -> dict[str, Any]:
             "is_admin": user.is_admin,
             "is_owner": user.is_owner,
             "person": manager.person_for_user(user.id),
+            "sidebar_managed": (not user.is_admin) and (user.id in desired_sidebar),
+            "sidebar_visible_panels": (
+                all_panel_paths
+                if user.is_admin
+                else (
+                    sorted(desired_sidebar[user.id])
+                    if user.id in desired_sidebar
+                    else None
+                )
+            ),
         }
         for user in sorted(users_raw, key=lambda u: (u.name or u.id).lower())
         if not user.system_generated
@@ -111,6 +129,8 @@ async def _async_build_state(hass: HomeAssistant) -> dict[str, Any]:
                 "users": settings[CONF_USERS],
                 "persons": settings[CONF_PERSONS],
                 "views": settings[CONF_VIEWS],
+                "sidebar_managed": settings[CONF_SIDEBAR_MANAGED],
+                "sidebar_panels": settings[CONF_SIDEBAR_PANELS],
                 "user_ids": manager.resolve_user_ids(entry),
                 "members": members,
                 "present": present,
@@ -127,6 +147,7 @@ async def _async_build_state(hass: HomeAssistant) -> dict[str, Any]:
         "users": users,
         "persons": persons,
         "dashboards": dashboards,
+        "sidebar_panels": sidebar_panels,
         "backups": backups,
         "last_sync": manager.last_result,
     }
@@ -165,6 +186,8 @@ async def ws_get_state(
         vol.Optional(CONF_USERS, default=[]): [cv.string],
         vol.Optional(CONF_PERSONS, default=[]): [cv.string],
         vol.Optional(CONF_VIEWS, default=[]): [cv.string],
+        vol.Optional(CONF_SIDEBAR_MANAGED, default=False): cv.boolean,
+        vol.Optional(CONF_SIDEBAR_PANELS, default=[]): [cv.string],
     }
 )
 @websocket_api.async_response
@@ -181,9 +204,9 @@ async def ws_create_group(
         )
         return
 
-    slug = slugify(name)
+    norm = normalize_group_name(name)
     for existing in hass.config_entries.async_entries(DOMAIN):
-        if existing.unique_id == slug or slugify(existing.title) == slug:
+        if existing.unique_id == norm or normalize_group_name(existing.title) == norm:
             await _async_send_translated_error(
                 hass,
                 connection,
@@ -202,6 +225,8 @@ async def ws_create_group(
             CONF_USERS: list(dict.fromkeys(msg[CONF_USERS])),
             CONF_PERSONS: list(dict.fromkeys(msg[CONF_PERSONS])),
             CONF_VIEWS: list(dict.fromkeys(msg[CONF_VIEWS])),
+            CONF_SIDEBAR_MANAGED: bool(msg[CONF_SIDEBAR_MANAGED]),
+            CONF_SIDEBAR_PANELS: list(dict.fromkeys(msg[CONF_SIDEBAR_PANELS])),
         },
     )
     if result.get("type") is not FlowResultType.CREATE_ENTRY:
@@ -318,6 +343,8 @@ async def ws_delete_group(
         vol.Optional(CONF_USERS): [cv.string],
         vol.Optional(CONF_PERSONS): [cv.string],
         vol.Optional(CONF_VIEWS): [cv.string],
+        vol.Optional(CONF_SIDEBAR_MANAGED): cv.boolean,
+        vol.Optional(CONF_SIDEBAR_PANELS): [cv.string],
     }
 )
 @websocket_api.async_response
@@ -346,6 +373,12 @@ async def ws_update_group(
             dict.fromkeys(msg.get(CONF_PERSONS, settings[CONF_PERSONS]))
         ),
         CONF_VIEWS: list(dict.fromkeys(msg.get(CONF_VIEWS, settings[CONF_VIEWS]))),
+        CONF_SIDEBAR_MANAGED: bool(
+            msg.get(CONF_SIDEBAR_MANAGED, settings[CONF_SIDEBAR_MANAGED])
+        ),
+        CONF_SIDEBAR_PANELS: list(
+            dict.fromkeys(msg.get(CONF_SIDEBAR_PANELS, settings[CONF_SIDEBAR_PANELS]))
+        ),
     }
     hass.config_entries.async_update_entry(entry, options=options)
     await hass.async_block_till_done()
