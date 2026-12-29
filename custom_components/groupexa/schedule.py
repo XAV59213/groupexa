@@ -210,3 +210,56 @@ def next_schedule_change(raw: Any, now: datetime | None = None) -> datetime | No
     if not candidates:
         return None
     return min(candidates)
+
+
+def default_guest() -> dict[str, Any]:
+    """Retourne un mode invité temporaire désactivé."""
+    return {
+        "enabled": False,
+        "expires_at": None,
+        "auto_delete": True,
+    }
+
+
+def normalize_guest(raw: Any) -> dict[str, Any]:
+    """Normalise la configuration du mode invité temporaire."""
+    if not isinstance(raw, dict):
+        return default_guest()
+    enabled = bool(raw.get("enabled", False))
+    expires_at = (
+        str(raw["expires_at"]).strip()
+        if isinstance(raw.get("expires_at"), str) and raw["expires_at"].strip()
+        else None
+    )
+    auto_delete = bool(raw.get("auto_delete", True))
+    return {
+        "enabled": enabled,
+        "expires_at": expires_at,
+        "auto_delete": auto_delete,
+    }
+
+
+def parse_guest_expiry(raw: Any, *, tz: Any | None = None) -> datetime | None:
+    """Parse la date/heure d'expiration d'un groupe invité dans le fuseau de HA."""
+    guest = normalize_guest(raw)
+    if not guest["enabled"] or not guest["expires_at"]:
+        return None
+    target_tz = tz or dt_util.get_default_time_zone()
+    parsed = dt_util.parse_datetime(guest["expires_at"])
+    if parsed is None:
+        return _parse_bound(guest["expires_at"], end_of_day=True, tz=target_tz)
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=target_tz)
+    return parsed.astimezone(target_tz)
+
+
+def is_guest_expired(raw: Any, now: datetime | None = None) -> bool:
+    """Indique si un groupe invité a atteint ou dépassé sa date/heure de fin."""
+    current = now if now is not None else dt_util.now()
+    tz = current.tzinfo or dt_util.get_default_time_zone()
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=tz)
+    exp = parse_guest_expiry(raw, tz=tz)
+    if exp is None:
+        return False
+    return current >= exp

@@ -26,3 +26,31 @@ remove_member:
       example: person.marie
       selector:
         text:
+
+notify:
+  fields:
+    group:
+      required: true
+      example: Famille
+      selector:
+        text:
+    message:
+      required: true
+      example: "Bonjour {group} !"
+      selector:
+        text:
+    title:
+      required: false
+      example: Groupexa
+      selector:
+        text:
+    notify_services:
+      required: false
+      example:
+        - notify.mobile_app_iphone
+      selector:
+        object:
+    data:
+      required: false
+      selector:
+        object:

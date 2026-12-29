@@ -130,6 +130,32 @@
           "description": "Entité person.* ou identifiant d'utilisateur Home Assistant."
         }
       }
+    },
+    "notify": {
+      "name": "Notifier un groupe",
+      "description": "Envoie une notification aux appareils des membres d'un groupe.",
+      "fields": {
+        "group": {
+          "name": "Groupe",
+          "description": "Nom ou identifiant du groupe cible."
+        },
+        "message": {
+          "name": "Message",
+          "description": "Texte de la notification (accepte {group})."
+        },
+        "title": {
+          "name": "Titre",
+          "description": "Titre optionnel de la notification."
+        },
+        "notify_services": {
+          "name": "Services notify.*",
+          "description": "Liste explicite optionnelle de services notify.*."
+        },
+        "data": {
+          "name": "Données",
+          "description": "Données supplémentaires passées au service notify."
+        }
+      }
     }
   },
   "exceptions": {
@@ -183,6 +209,61 @@
         "pas_de_vues": "Ce tableau de bord ne contient aucune vue",
         "vue_introuvable": "Vue introuvable"
       }
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "first_arrived": "Premier membre arrivé",
+      "last_left": "Dernier membre parti",
+      "all_home": "Groupe au complet à la maison",
+      "group_empty": "Groupe vide (personne à la maison)",
+      "group_activated": "Groupe devenu actif",
+      "group_deactivated": "Groupe devenu inactif",
+      "member_added": "Membre ajouté au groupe",
+      "member_removed": "Membre retiré du groupe"
+    }
+  },
+  "issues": {
+    "missing_view": {
+      "title": "Vue liée introuvable ({view})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Délier la vue introuvable",
+            "description": "La vue « {target} » liée au groupe « {group} » n'existe plus. Voulez-vous la délier du groupe ?"
+          }
+        }
+      }
+    },
+    "missing_item": {
+      "title": "Carte ou section gérée introuvable",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Délier l'élément introuvable",
+            "description": "La carte ou section « {target} » liée au groupe « {group} » n'a plus été retrouvée. Voulez-vous la délier du groupe ?"
+          }
+        }
+      }
+    },
+    "yaml_dashboard": {
+      "title": "Tableau de bord YAML non gérable ({dashboard})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Délier le tableau de bord YAML",
+            "description": "Le tableau de bord « {target} » lié au groupe « {group} » est en mode YAML (lecture seule). Voulez-vous retirer ses liens de ce groupe ?"
+          }
+        }
+      }
+    },
+    "person_no_user": {
+      "title": "Personne sans compte utilisateur ({person})",
+      "description": "Dans le groupe « {group} », l'entité {person} n'est liée à aucun compte utilisateur Home Assistant : elle compte pour la présence mais ne peut pas être ajoutée à la visibilité des vues ou cartes."
+    },
+    "manual_user_condition": {
+      "title": "Condition utilisateur manuelle détectée",
+      "description": "L'élément « {item} » possède déjà une condition de visibilité utilisateur posée à la main. Groupexa la conserve et ajoute sa propre condition à côté."
     }
   }
 }

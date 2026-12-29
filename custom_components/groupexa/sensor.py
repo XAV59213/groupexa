@@ -1,4 +1,4 @@
-"""Capteur par groupe : nombre de membres présents."""
+"""Capteur par groupe : nombre de membres présents + événements & notifications."""
 
 from __future__ import annotations
 
@@ -14,13 +14,19 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     CONF_COLOR,
+    CONF_GUEST,
     CONF_ICON,
+    CONF_NOTIFICATIONS,
     CONF_SCHEDULE,
     DOMAIN,
+    EVENT_ALL_HOME,
+    EVENT_FIRST_ARRIVED,
+    EVENT_GROUP_EMPTY,
+    EVENT_LAST_LEFT,
     SIGNAL_SCHEDULE_UPDATED,
 )
 from .lovelace_sync import LovelaceSync, entry_settings
-from .schedule import is_schedule_active
+from .notifications import async_send_group_notification
 
 
 async def async_setup_entry(
@@ -51,9 +57,11 @@ class GroupexaGroupSensor(SensorEntity):
             manufacturer="Groupexa",
             entry_type=DeviceEntryType.SERVICE,
         )
+        self._last_present: int | None = None
 
     async def async_added_to_hass(self) -> None:
         """Suit les changements d'état des personnes et des horaires."""
+        self._last_present = self.native_value
         self.async_on_remove(
             self.hass.bus.async_listen(EVENT_STATE_CHANGED, self._handle_state_change)
         )
@@ -65,8 +73,98 @@ class GroupexaGroupSensor(SensorEntity):
 
     @callback
     def _handle_state_change(self, event: Event[EventStateChangedData]) -> None:
-        if event.data["entity_id"].startswith("person."):
+        entity_id = event.data["entity_id"]
+        if not entity_id.startswith("person."):
+            return
+
+        members = self._members()
+        matched = next(
+            (
+                m
+                for m in members
+                if (m["type"] == "person" and m["id"] == entity_id)
+                or (m["type"] == "user" and m.get("person") == entity_id)
+            ),
+            None,
+        )
+        if matched is None:
             self.async_write_ha_state()
+            return
+
+        old_state = event.data.get("old_state")
+        new_state = event.data.get("new_state")
+        old_val = old_state.state if old_state else None
+        new_val = new_state.state if new_state else None
+
+        present_now = sum(1 for m in members if m["state"] == STATE_HOME)
+        total = len(members)
+        prev = self._last_present if self._last_present is not None else present_now
+        self._last_present = present_now
+
+        base_payload = {
+            "group": self._entry.title,
+            "entry_id": self._entry.entry_id,
+            "person": entity_id,
+            "user_id": matched.get("user_id")
+            if matched["type"] == "person"
+            else matched["id"],
+            "present_count": present_now,
+            "member_count": total,
+        }
+
+        if prev == 0 and present_now > 0:
+            self.hass.bus.async_fire(EVENT_FIRST_ARRIVED, base_payload)
+        if prev > 0 and present_now == 0:
+            self.hass.bus.async_fire(EVENT_LAST_LEFT, base_payload)
+            self.hass.bus.async_fire(EVENT_GROUP_EMPTY, base_payload)
+        if total > 0 and prev < total and present_now == total:
+            self.hass.bus.async_fire(EVENT_ALL_HOME, base_payload)
+
+        # Notifications automatiques arrivée / départ si configurées
+        arrived = old_val != STATE_HOME and new_val == STATE_HOME
+        left = old_val == STATE_HOME and new_val != STATE_HOME
+        if arrived or left:
+            notif = entry_settings(self._entry)[CONF_NOTIFICATIONS]
+            if (arrived and notif["on_arrive"]) or (left and notif["on_leave"]):
+                person_name = matched.get("name") or entity_id
+                self.hass.async_create_task(
+                    self._async_dispatch_presence_notification(
+                        arrived=arrived, person_name=person_name
+                    ),
+                    "groupexa_presence_notify",
+                )
+
+        self.async_write_ha_state()
+
+    async def _async_dispatch_presence_notification(
+        self, *, arrived: bool, person_name: str
+    ) -> None:
+        notif = entry_settings(self._entry)[CONF_NOTIFICATIONS]
+        target_ids = notif.get("target_groups") or [self._entry.entry_id]
+        is_fr = str(self.hass.config.language or "fr").lower().startswith("fr")
+        if arrived:
+            tpl = notif.get("message_arrive") or (
+                "{person} est arrivé(e) ({group})"
+                if is_fr
+                else "{person} arrived ({group})"
+            )
+        else:
+            tpl = notif.get("message_leave") or (
+                "{person} est parti(e) ({group})"
+                if is_fr
+                else "{person} left ({group})"
+            )
+        msg = tpl.replace("{person}", person_name).replace("{group}", self._entry.title)
+        for tid in target_ids:
+            target_entry = self._manager.find_group(tid)
+            if target_entry is not None:
+                await async_send_group_notification(
+                    self.hass,
+                    target_entry,
+                    self._manager,
+                    message=msg,
+                    title="Groupexa",
+                )
 
     @callback
     def _handle_schedule_update(self) -> None:
@@ -87,16 +185,20 @@ class GroupexaGroupSensor(SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Liste des membres, présents, couleur, icône et état d'activation."""
+        """Liste des membres, présents, couleur, icône, horaires et mode invité."""
         settings = entry_settings(self._entry)
         members = self._members()
         schedule = settings[CONF_SCHEDULE]
+        guest = settings[CONF_GUEST]
         return {
             "group": self._entry.title,
             "icon": settings[CONF_ICON],
             "color": settings[CONF_COLOR],
-            "active": is_schedule_active(schedule),
+            "active": self._manager.is_entry_active(self._entry),
             "schedule_enabled": schedule["enabled"],
+            "guest_enabled": guest["enabled"],
+            "guest_expires_at": guest["expires_at"],
+            "guest_auto_delete": guest["auto_delete"],
             "members": [m["id"] for m in members],
             "member_names": [m["name"] for m in members],
             "members_detail": members,

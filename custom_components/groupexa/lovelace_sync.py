@@ -31,6 +31,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.components.lovelace.const import (
     LOVELACE_DATA,
     MODE_STORAGE,
@@ -45,12 +46,15 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
+from .audit_log import AuditLogger
 from .const import (
     BACKUP_DIR,
     BACKUP_KEEP,
     CONF_COLOR,
+    CONF_GUEST,
     CONF_ICON,
     CONF_ITEMS,
+    CONF_NOTIFICATIONS,
     CONF_PERSONS,
     CONF_SCHEDULE,
     CONF_SIDEBAR_MANAGED,
@@ -61,13 +65,31 @@ from .const import (
     DEFAULT_DASHBOARD,
     DEFAULT_ICON,
     DOMAIN,
+    EVENT_GROUP_ACTIVATED,
+    EVENT_GROUP_DEACTIVATED,
     SIGNAL_SCHEDULE_UPDATED,
     STORAGE_KEY,
     STORAGE_VERSION,
     VIEW_SEP,
 )
+from .item_identity import (
+    index_view_items,
+    is_legacy_index_item_key,
+    is_stable_item_key,
+    parse_stable_item_key,
+    reconcile_item_in_view,
+)
 from .localization import async_get_labels
-from .schedule import is_schedule_active, next_schedule_change, normalize_schedule
+from .notifications import normalize_notifications
+from .repairs import async_sync_repairs
+from .schedule import (
+    is_guest_expired,
+    is_schedule_active,
+    next_schedule_change,
+    normalize_guest,
+    normalize_schedule,
+    parse_guest_expiry,
+)
 from .sidebar_sync import SidebarSync, list_sidebar_panels
 
 _LOGGER = logging.getLogger(__name__)
@@ -249,6 +271,8 @@ def entry_settings(entry: ConfigEntry) -> dict[str, Any]:
         CONF_COLOR: _normalize_color(merged.get(CONF_COLOR)),
         CONF_ICON: _normalize_icon(merged.get(CONF_ICON)),
         CONF_SCHEDULE: normalize_schedule(merged.get(CONF_SCHEDULE)),
+        CONF_NOTIFICATIONS: normalize_notifications(merged.get(CONF_NOTIFICATIONS)),
+        CONF_GUEST: normalize_guest(merged.get(CONF_GUEST)),
     }
 
 
@@ -279,8 +303,13 @@ class LovelaceSync:
         self.excluded_entries: set[str] = set()
         self.loaded_entries: set[str] = set()
         self.last_result: dict[str, Any] = {}
+        self.last_missing_items: set[str] = set()
         self.sidebar = SidebarSync(hass)
+        self.audit = AuditLogger(hass)
         self._unsub_schedule: CALLBACK_TYPE | None = None
+        self._last_active_state: dict[str, bool] = {}
+        self._handled_guest_expiries: set[tuple[str, str]] = set()
+        self._migrating: bool = False
 
     # ------------------------------------------------------------------ groupes
     @callback
@@ -293,13 +322,19 @@ class LovelaceSync:
         ]
 
     @callback
+    def is_entry_active(self, entry: ConfigEntry, now: datetime | None = None) -> bool:
+        """Indique si un groupe est actif (horaires ET mode invité non expiré)."""
+        ref = now or dt_util.now()
+        settings = entry_settings(entry)
+        if is_guest_expired(settings[CONF_GUEST], now=ref):
+            return False
+        return is_schedule_active(settings[CONF_SCHEDULE], now=ref)
+
+    @callback
     def active_group_entries(self, now: datetime | None = None) -> list[ConfigEntry]:
-        """Retourne les groupes actuellement actifs selon leurs horaires."""
-        return [
-            entry
-            for entry in self.group_entries()
-            if is_schedule_active(entry_settings(entry)[CONF_SCHEDULE], now=now)
-        ]
+        """Retourne les groupes actuellement actifs selon leurs horaires et mode invité."""
+        ref = now or dt_util.now()
+        return [e for e in self.group_entries() if self.is_entry_active(e, now=ref)]
 
     @callback
     def find_group(self, group: str) -> ConfigEntry | None:
@@ -421,9 +456,13 @@ class LovelaceSync:
         now = dt_util.now()
         candidates: list[datetime] = []
         for entry in self.group_entries():
-            nxt = next_schedule_change(entry_settings(entry)[CONF_SCHEDULE], now=now)
+            settings = entry_settings(entry)
+            nxt = next_schedule_change(settings[CONF_SCHEDULE], now=now)
             if nxt is not None:
                 candidates.append(nxt)
+            exp = parse_guest_expiry(settings[CONF_GUEST])
+            if exp is not None and exp > now:
+                candidates.append(exp)
         if not candidates:
             return None
         next_dt = min(candidates)
@@ -524,15 +563,18 @@ class LovelaceSync:
                 norm = make_view_key(dash, view)
                 linked_by_view.setdefault(norm, []).append(g_meta)
             for raw_item in settings[CONF_ITEMS]:
-                parsed = parse_item_key(raw_item)
-                if parsed:
-                    norm_item = make_item_key(
-                        parsed[0],
-                        parsed[1],
-                        section_idx=parsed[2],
-                        card_idx=parsed[3],
-                    )
-                    linked_by_item.setdefault(norm_item, []).append(g_meta)
+                if is_stable_item_key(raw_item):
+                    linked_by_item.setdefault(raw_item, []).append(g_meta)
+                else:
+                    parsed = parse_item_key(raw_item)
+                    if parsed:
+                        norm_item = make_item_key(
+                            parsed[0],
+                            parsed[1],
+                            section_idx=parsed[2],
+                            card_idx=parsed[3],
+                        )
+                        linked_by_item.setdefault(norm_item, []).append(g_meta)
 
         def _has_manual_vis(obj: dict[str, Any], item_key: str) -> bool:
             vis = obj.get("visibility")
@@ -591,25 +633,33 @@ class LovelaceSync:
                         visible_users = []
                         visible_mode = "all"
 
+                    indexed = index_view_items(url_path, ref, view)
+                    legacy_to_stable = {
+                        info["legacy_key"]: skey for skey, info in indexed.items()
+                    }
                     sections_out: list[dict[str, Any]] = []
                     for s_idx, sec in enumerate(view.get("sections") or []):
                         if not isinstance(sec, dict):
                             continue
-                        skey = make_item_key(url_path, ref, section_idx=s_idx)
+                        legacy_s = make_item_key(url_path, ref, section_idx=s_idx)
+                        skey = legacy_to_stable.get(legacy_s, legacy_s)
                         sec_cards: list[dict[str, Any]] = []
                         for c_idx, card in enumerate(sec.get("cards") or []):
                             if not isinstance(card, dict):
                                 continue
-                            ckey = make_item_key(
+                            legacy_c = make_item_key(
                                 url_path, ref, section_idx=s_idx, card_idx=c_idx
                             )
+                            ckey = legacy_to_stable.get(legacy_c, legacy_c)
                             sec_cards.append(
                                 {
                                     "key": ckey,
+                                    "legacy_key": legacy_c,
                                     "index": c_idx,
                                     "type": str(card.get("type") or "card"),
                                     "title": _card_label(card, c_idx),
-                                    "linked_groups": linked_by_item.get(ckey, []),
+                                    "linked_groups": linked_by_item.get(ckey, [])
+                                    or linked_by_item.get(legacy_c, []),
                                     "has_manual_visibility": _has_manual_vis(
                                         card, ckey
                                     ),
@@ -618,9 +668,11 @@ class LovelaceSync:
                         sections_out.append(
                             {
                                 "key": skey,
+                                "legacy_key": legacy_s,
                                 "index": s_idx,
                                 "title": _section_label(sec, s_idx),
-                                "linked_groups": linked_by_item.get(skey, []),
+                                "linked_groups": linked_by_item.get(skey, [])
+                                or linked_by_item.get(legacy_s, []),
                                 "has_manual_visibility": _has_manual_vis(sec, skey),
                                 "cards": sec_cards,
                             }
@@ -630,14 +682,17 @@ class LovelaceSync:
                     for c_idx, card in enumerate(view.get("cards") or []):
                         if not isinstance(card, dict):
                             continue
-                        ckey = make_item_key(url_path, ref, card_idx=c_idx)
+                        legacy_c = make_item_key(url_path, ref, card_idx=c_idx)
+                        ckey = legacy_to_stable.get(legacy_c, legacy_c)
                         direct_cards.append(
                             {
                                 "key": ckey,
+                                "legacy_key": legacy_c,
                                 "index": c_idx,
                                 "type": str(card.get("type") or "card"),
                                 "title": _card_label(card, c_idx),
-                                "linked_groups": linked_by_item.get(ckey, []),
+                                "linked_groups": linked_by_item.get(ckey, [])
+                                or linked_by_item.get(legacy_c, []),
                                 "has_manual_visibility": _has_manual_vis(card, ckey),
                             }
                         )
@@ -866,7 +921,7 @@ class LovelaceSync:
             settings = entry_settings(entry)
             if not settings[CONF_VIEWS]:
                 continue
-            active = is_schedule_active(settings[CONF_SCHEDULE], now=ref_now)
+            active = self.is_entry_active(entry, now=ref_now)
             users = set(self.resolve_user_ids(entry)) if active else set()
             for key in settings[CONF_VIEWS]:
                 dashboard, view = split_view_key(key)
@@ -884,9 +939,12 @@ class LovelaceSync:
             settings = entry_settings(entry)
             if not settings[CONF_ITEMS]:
                 continue
-            active = is_schedule_active(settings[CONF_SCHEDULE], now=ref_now)
+            active = self.is_entry_active(entry, now=ref_now)
             users = set(self.resolve_user_ids(entry)) if active else set()
             for raw_key in settings[CONF_ITEMS]:
+                if is_stable_item_key(raw_key):
+                    desired.setdefault(raw_key, set()).update(users)
+                    continue
                 parsed = parse_item_key(raw_key)
                 if not parsed:
                     continue
@@ -905,14 +963,129 @@ class LovelaceSync:
             if user.is_admin and user.is_active and not user.system_generated
         }
 
+    async def _async_migrate_legacy_item_keys(
+        self, item_originals: dict[str, Any]
+    ) -> bool:
+        """Migre automatiquement les clés d'éléments 0.3.0 (index) vers des empreintes stables."""
+        entries = self.group_entries()
+        has_legacy = any(
+            is_legacy_index_item_key(k)
+            for e in entries
+            for k in entry_settings(e)[CONF_ITEMS]
+        ) or any(is_legacy_index_item_key(k) for k in item_originals)
+        if not has_legacy:
+            return False
+
+        mapping: dict[str, str] = {}
+        for key, dashboard in self._dashboards().items():
+            if not self._is_storage(dashboard):
+                continue
+            url_path = DEFAULT_DASHBOARD if key in (None, DEFAULT_DASHBOARD) else key
+            try:
+                config = await dashboard.async_load(False)
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Migration clés %s ignorée : %s", url_path, err)
+                continue
+            for idx, view in enumerate(config.get("views") or []):
+                if not isinstance(view, dict):
+                    continue
+                v_ref = view_ref(view, idx)
+                for stable_key, info in index_view_items(url_path, v_ref, view).items():
+                    mapping[info["legacy_key"]] = stable_key
+
+        if not mapping:
+            return False
+
+        migrated_orig = False
+        for legacy_k, stable_k in mapping.items():
+            if legacy_k in item_originals and stable_k not in item_originals:
+                item_originals[stable_k] = item_originals.pop(legacy_k)
+                migrated_orig = True
+
+        self._migrating = True
+        try:
+            for entry in entries:
+                items = entry_settings(entry)[CONF_ITEMS]
+                new_items = list(dict.fromkeys(mapping.get(k, k) for k in items))
+                if new_items != items:
+                    self.hass.config_entries.async_update_entry(
+                        entry, options={**entry.options, CONF_ITEMS: new_items}
+                    )
+                    await self.audit.async_log(
+                        "items_migrated",
+                        entry.title,
+                        details={"count": len(new_items)},
+                    )
+        finally:
+            self._migrating = False
+        return migrated_orig
+
+    async def _async_replace_reconciled_key(self, old_key: str, new_key: str) -> None:
+        """Met à jour les groupes qui référençaient une ancienne empreinte réconciliée."""
+        self._migrating = True
+        try:
+            for entry in self.group_entries():
+                items = entry_settings(entry)[CONF_ITEMS]
+                if old_key in items:
+                    updated = list(
+                        dict.fromkeys(new_key if k == old_key else k for k in items)
+                    )
+                    self.hass.config_entries.async_update_entry(
+                        entry, options={**entry.options, CONF_ITEMS: updated}
+                    )
+        finally:
+            self._migrating = False
+
     async def async_sync(self) -> dict[str, Any]:
         """Recalcule la visibilité des vues, sections/cartes et menus latéraux."""
+        expired_to_delete: list[ConfigEntry] = []
+        async with self._lock:
+            now = dt_util.now()
+            for entry in list(self.group_entries()):
+                guest = entry_settings(entry)[CONF_GUEST]
+                if is_guest_expired(guest, now=now):
+                    if guest["auto_delete"]:
+                        expired_to_delete.append(entry)
+                    else:
+                        token = (entry.entry_id, str(guest.get("expires_at") or ""))
+                        if token not in self._handled_guest_expiries:
+                            self._handled_guest_expiries.add(token)
+                            await self.audit.async_log(
+                                "guest_expired_deactivated",
+                                entry.title,
+                                details={"expires_at": guest.get("expires_at")},
+                            )
+                            persistent_notification.async_create(
+                                self.hass,
+                                f"Le groupe invité « {entry.title} » a expiré et a été désactivé.",
+                                title="Groupexa — Invité expiré",
+                                notification_id=f"groupexa_guest_expired_{entry.entry_id}",
+                            )
+            if not expired_to_delete:
+                return await self._async_sync_locked()
+
+        for entry in expired_to_delete:
+            guest = entry_settings(entry)[CONF_GUEST]
+            await self.audit.async_log(
+                "guest_expired_deleted",
+                entry.title,
+                details={"expires_at": guest.get("expires_at")},
+            )
+            persistent_notification.async_create(
+                self.hass,
+                f"Le groupe invité « {entry.title} » a expiré et a été supprimé automatiquement.",
+                title="Groupexa — Invité expiré",
+                notification_id=f"groupexa_guest_expired_{entry.entry_id}",
+            )
+            await self.hass.config_entries.async_remove(entry.entry_id)
+
         async with self._lock:
             return await self._async_sync_locked()
 
     async def _async_sync_locked(self) -> dict[str, Any]:
         now = dt_util.now()
         originals, item_originals = await self._async_load_originals()
+        originals_changed = await self._async_migrate_legacy_item_keys(item_originals)
         desired = self.desired_visibility(now=now)
         desired_items = self.desired_item_visibility(now=now)
         admin_ids = await self.async_active_admin_ids()
@@ -923,6 +1096,7 @@ class LovelaceSync:
             "updated_items": [],
             "restored_items": [],
             "unchanged_items": [],
+            "missing_items": [],
             "warnings": [],
             "skipped": [],
             "backups": [],
@@ -935,12 +1109,15 @@ class LovelaceSync:
 
         items_by_dash: dict[str, set[str]] = {}
         for ikey in set(desired_items) | set(item_originals):
+            stable = parse_stable_item_key(ikey)
+            if stable:
+                items_by_dash.setdefault(stable[0], set()).add(ikey)
+                continue
             parsed = parse_item_key(ikey)
             if parsed:
                 items_by_dash.setdefault(parsed[0], set()).add(ikey)
 
         all_dashboards = sorted(set(views_by_dash) | set(items_by_dash))
-        originals_changed = False
 
         for dashboard_path in all_dashboards:
             dashboard = self._get_dashboard(dashboard_path)
@@ -1025,24 +1202,62 @@ class LovelaceSync:
                     changed = True
                     result["restored"].append(key)
 
-            # --- 2. Sections et cartes ---
+            # --- 2. Sections et cartes (repérage stable + réconciliation tolérante) ---
+            indexed_views: dict[str, dict[str, dict[str, Any]]] = {}
             for ikey in sorted(items_by_dash.get(dashboard_path, set())):
-                parsed = parse_item_key(ikey)
-                if not parsed:
-                    continue
-                _, v_ref, s_idx, c_idx = parsed
-                obj = _locate_item(new_views, v_ref, s_idx, c_idx)
+                stable = parse_stable_item_key(ikey)
+                obj: dict[str, Any] | None = None
+                effective_key = ikey
+                matched_sig: dict[str, Any] | None = None
+
+                if stable:
+                    _, v_ref, _, _ = stable
+                    if v_ref not in indexed_views:
+                        v_found = find_view(new_views, v_ref)
+                        indexed_views[v_ref] = (
+                            index_view_items(dashboard_path, v_ref, v_found[1])
+                            if v_found is not None
+                            else {}
+                        )
+                    prev_meta = item_originals.get(ikey)
+                    reconciled = reconcile_item_in_view(
+                        ikey,
+                        indexed_views[v_ref],
+                        stored_meta=prev_meta,
+                        last_condition=(prev_meta or {}).get("last_condition"),
+                    )
+                    if reconciled is not None:
+                        effective_key, info = reconciled
+                        obj = info["obj"]
+                        matched_sig = info["sig"]
+                        if effective_key != ikey:
+                            if ikey in item_originals:
+                                item_originals[effective_key] = item_originals.pop(ikey)
+                                originals_changed = True
+                            if ikey in desired_items:
+                                desired_items[effective_key] = desired_items.pop(ikey)
+                            await self._async_replace_reconciled_key(
+                                ikey, effective_key
+                            )
+                else:
+                    parsed = parse_item_key(ikey)
+                    if parsed:
+                        _, v_ref, s_idx, c_idx = parsed
+                        obj = _locate_item(new_views, v_ref, s_idx, c_idx)
+
                 if obj is None:
-                    if ikey in item_originals and ikey not in desired_items:
-                        item_originals.pop(ikey, None)
+                    if effective_key in desired_items:
+                        result["missing_items"].append(effective_key)
+                    elif effective_key in item_originals:
+                        item_originals.pop(effective_key, None)
                         originals_changed = True
                     continue
 
                 raw_vis = obj.get("visibility", _MISSING)
                 current_list = list(raw_vis) if isinstance(raw_vis, list) else []
 
-                if ikey in desired_items:
-                    prev_meta = item_originals.get(ikey)
+                if effective_key in desired_items:
+                    prev_meta = item_originals.get(effective_key)
                     if prev_meta is None:
                         prev_meta = {
                             "present": raw_vis is not _MISSING,
@@ -1051,6 +1266,8 @@ class LovelaceSync:
                             ),
                             "last_condition": None,
                         }
+                    if matched_sig is not None:
+                        prev_meta["sig"] = matched_sig
                     manual_conds = _strip_condition(
                         current_list, prev_meta.get("last_condition")
                     )
@@ -1059,25 +1276,25 @@ class LovelaceSync:
                         for c in manual_conds
                     ):
                         result["warnings"].append(
-                            {"item": ikey, "reason": "manual_user_condition"}
+                            {"item": effective_key, "reason": "manual_user_condition"}
                         )
                     new_cond = {
                         "condition": "user",
-                        "users": sorted(desired_items[ikey] | admin_ids),
+                        "users": sorted(desired_items[effective_key] | admin_ids),
                     }
                     new_vis = [*manual_conds, new_cond]
                     prev_meta["last_condition"] = deepcopy(new_cond)
-                    item_originals[ikey] = prev_meta
+                    item_originals[effective_key] = prev_meta
                     originals_changed = True
 
                     if raw_vis is not _MISSING and raw_vis == new_vis:
-                        result["unchanged_items"].append(ikey)
+                        result["unchanged_items"].append(effective_key)
                         continue
                     obj["visibility"] = new_vis
                     changed = True
-                    result["updated_items"].append(ikey)
-                elif ikey in item_originals:
-                    meta = item_originals.pop(ikey)
+                    result["updated_items"].append(effective_key)
+                elif effective_key in item_originals:
+                    meta = item_originals.pop(effective_key)
                     originals_changed = True
                     remaining = _strip_condition(
                         current_list, meta.get("last_condition")
@@ -1086,18 +1303,18 @@ class LovelaceSync:
                         if raw_vis != remaining:
                             obj["visibility"] = remaining
                             changed = True
-                            result["restored_items"].append(ikey)
+                            result["restored_items"].append(effective_key)
                     elif meta.get("present"):
                         orig_val = deepcopy(meta.get("original"))
                         if raw_vis != orig_val:
                             obj["visibility"] = orig_val
                             changed = True
-                            result["restored_items"].append(ikey)
+                            result["restored_items"].append(effective_key)
                     else:
                         if raw_vis is not _MISSING:
                             obj.pop("visibility", None)
                             changed = True
-                            result["restored_items"].append(ikey)
+                            result["restored_items"].append(effective_key)
 
             if changed:
                 backup = await self._async_backup(dashboard_path, config)
@@ -1129,6 +1346,24 @@ class LovelaceSync:
         result["sidebar"] = sidebar_result
         result["backups"].extend(sidebar_result["backups"])
 
+        for entry in self.group_entries():
+            now_active = self.is_entry_active(entry, now=now)
+            prev_active = self._last_active_state.get(entry.entry_id)
+            self._last_active_state[entry.entry_id] = now_active
+            if prev_active is not None and prev_active != now_active:
+                self.hass.bus.async_fire(
+                    EVENT_GROUP_ACTIVATED if now_active else EVENT_GROUP_DEACTIVATED,
+                    {
+                        "group": entry.title,
+                        "entry_id": entry.entry_id,
+                        "person": None,
+                        "user_id": None,
+                    },
+                )
+
+        self.last_missing_items = set(result["missing_items"])
+        await async_sync_repairs(self.hass, self, result)
+
         self.reschedule()
         async_dispatcher_send(self.hass, SIGNAL_SCHEDULE_UPDATED)
 
@@ -1155,7 +1390,7 @@ class LovelaceSync:
                 continue
             settings = entry_settings(entry)
             schedule = settings[CONF_SCHEDULE]
-            active = is_schedule_active(schedule, now=now)
+            active = self.is_entry_active(entry, now=now)
             nxt = next_schedule_change(schedule, now=now)
             info = {
                 "entry_id": entry.entry_id,

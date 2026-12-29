@@ -214,6 +214,35 @@ Chaque groupe peut activer une restriction horaire et/ou datée (dans le fuseau 
 - En dehors des plages actives, le groupe passe **inactif** : ses membres perdent les vues, sections, cartes et entrées de menu propres à ce groupe (les autres groupes actifs dont ils sont membres continuent de s'appliquer par union, et les administrateurs ne sont jamais restreints).
 - Un **capteur binaire** (`binary_sensor.<groupe>_groupe_actif`) reflète l'état actif/inactif de chaque groupe, et Groupexa planifie automatiquement la resynchronisation au prochain changement de plage.
 
+## 🔐 Repérage stable des cartes/sections, Diagnostics & Réparations
+
+- **Repérage par empreinte de contenu** : Groupexa n'injecte aucune clé propriétaire dans le YAML Lovelace (les éditeurs visuels Home Assistant basés sur `superstruct` peuvent rejeter les clés inconnues). Chaque carte et section est identifiée par une empreinte déterministe de son contenu (hors `visibility`) : elle **survit au réordonnancement, à l'insertion et à la suppression** d'autres cartes/sections.
+- **Migration 0.3.0 automatique & réconciliation tolérante** : les anciens liens basés sur l'index (`s:0|c:0`) sont migrés automatiquement vers des empreintes stables (`sfp:` / `cfp:`). En cas de modification mineure d'une carte, la réconciliation tolérante met le lien à jour ; si une carte disparaît, elle est signalée dans le panneau et dans **Réparations**.
+- **Diagnostics & Réparations** : `diagnostics.py` exporte un diagnostic anonymisé par groupe (identifiants utilisateurs, personnes et services `notify.*` masqués). Le registre **Réparations** de Home Assistant crée automatiquement des alertes (vue ou carte introuvable, tableau de bord YAML lié, personne sans `user_id`, condition `user` manuelle en conflit) avec des flux de correction en un clic pour délier les éléments disparus.
+
+## ⚡ Automatisations, Notifications & Blueprint
+
+- **Déclencheurs d'appareil (`device_trigger`) et événements bus** : chaque groupe expose 8 déclencheurs sur son appareil et émet des événements `groupexa_*` (`groupexa_first_arrived`, `groupexa_last_left`, `groupexa_all_home`, `groupexa_group_empty`, `groupexa_group_activated`, `groupexa_group_deactivated`, `groupexa_member_added`, `groupexa_member_removed`) portant `group`, `entry_id`, `person`, `user_id`, `present_count` et `member_count`.
+- **Service `groupexa.notify` et règles de présence** : envoie une notification aux appareils `mobile_app` des membres du groupe cible (résolution automatique `user → person → device_tracker → notify.mobile_app_*`, ou liste explicite `notify.*`). Autorisé pour les automatisations/scripts internes et les administrateurs (refusé aux non-administrateurs). Un blueprint prêt à l'emploi est fourni dans `blueprints/automation/groupexa_presence_notify.yaml`.
+
+```yaml
+action: groupexa.notify
+data:
+  group: Famille
+  title: Groupexa
+  message: "Tout le monde est rentré ({group}) !"
+```
+
+## 📋 Dupliquer, Exporter/Importer JSON, Journal & Mode invité
+
+- **Dupliquer, Exporter / Importer** : dupliquez un groupe en un clic (anti-doublon), exportez toute la configuration Groupexa en JSON versionné, et réimportez avec **aperçu avant confirmation** (créations / mises à jour / inchangés).
+- **Journal des changements** : l'onglet **Journal** conserve les 500 dernières opérations (qui, quand, quoi) dans `.storage/groupexa.audit_log`.
+- **Mode invité temporaire** : définissez une date/heure de fin sur un groupe invité. À l'expiration, il est automatiquement supprimé (ou seulement désactivé), les visibilités sont restaurées, une entrée est ajoutée au journal et une notification persistante est créée. Un indicateur *« Expire dans … »* apparaît dans le panneau et sur `custom:groupexa-card`.
+
+<p align="center">
+  <img src="docs/images/journal-groupexa.png" alt="Onglet Journal des changements dans le panneau Groupexa 0.4.0" width="100%">
+</p>
+
 ## 🧪 Développement
 
 Les tests vérifient notamment que `translations/fr.json` et `translations/en.json` contiennent exactement les mêmes clés que `strings.json`, ainsi que la parité FR/EN de `frontend/translations.json`.

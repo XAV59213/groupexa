@@ -130,6 +130,32 @@
           "description": "person.* entity or Home Assistant user id."
         }
       }
+    },
+    "notify": {
+      "name": "Notify a group",
+      "description": "Sends a notification to the devices of a group's members.",
+      "fields": {
+        "group": {
+          "name": "Group",
+          "description": "Name or entry ID of the target group."
+        },
+        "message": {
+          "name": "Message",
+          "description": "Notification text (supports {group})."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Optional notification title."
+        },
+        "notify_services": {
+          "name": "notify.* services",
+          "description": "Optional explicit list of notify.* services."
+        },
+        "data": {
+          "name": "Data",
+          "description": "Additional data passed to the notify service."
+        }
+      }
     }
   },
   "exceptions": {
@@ -183,6 +209,61 @@
         "pas_de_vues": "This dashboard contains no views",
         "vue_introuvable": "View not found"
       }
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "first_arrived": "First member arrived",
+      "last_left": "Last member left",
+      "all_home": "All members home",
+      "group_empty": "Group empty (nobody home)",
+      "group_activated": "Group became active",
+      "group_deactivated": "Group became inactive",
+      "member_added": "Member added to group",
+      "member_removed": "Member removed from group"
+    }
+  },
+  "issues": {
+    "missing_view": {
+      "title": "Linked view not found ({view})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Unlink missing view",
+            "description": "The view \"{target}\" linked to group \"{group}\" no longer exists. Unlink it from this group?"
+          }
+        }
+      }
+    },
+    "missing_item": {
+      "title": "Managed card or section not found",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Unlink missing item",
+            "description": "The card or section \"{target}\" linked to group \"{group}\" could not be found anymore. Unlink it from this group?"
+          }
+        }
+      }
+    },
+    "yaml_dashboard": {
+      "title": "YAML dashboard cannot be managed ({dashboard})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Unlink YAML dashboard",
+            "description": "The dashboard \"{target}\" linked to group \"{group}\" is in read-only YAML mode. Remove its links from this group?"
+          }
+        }
+      }
+    },
+    "person_no_user": {
+      "title": "Person without user account ({person})",
+      "description": "In group \"{group}\", entity {person} has no linked Home Assistant user account: it counts for presence but cannot be added to view or card visibility."
+    },
+    "manual_user_condition": {
+      "title": "Manual user condition detected",
+      "description": "Item \"{item}\" already has a manually configured user visibility condition. Groupexa preserves it and appends its own condition alongside it."
     }
   }
 }

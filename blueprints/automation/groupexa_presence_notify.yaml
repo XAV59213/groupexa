@@ -1,0 +1,58 @@
+blueprint:
+  name: Groupexa — Notification arrivée / départ d'un groupe
+  description: >
+    Envoie automatiquement une notification à un groupe Groupexa (via groupexa.notify)
+    lorsque le premier membre d'un groupe arrive ou que le dernier membre part.
+  domain: automation
+  input:
+    source_group:
+      name: Groupe surveillé (nom ou entry_id)
+      selector:
+        text:
+    event_kind:
+      name: Événement déclencheur
+      default: groupexa_first_arrived
+      selector:
+        select:
+          options:
+            - label: Premier membre arrivé
+              value: groupexa_first_arrived
+            - label: Dernier membre parti
+              value: groupexa_last_left
+            - label: Groupe au complet
+              value: groupexa_all_home
+            - label: Groupe devenu actif
+              value: groupexa_group_activated
+            - label: Groupe devenu inactif
+              value: groupexa_group_deactivated
+    target_group:
+      name: Groupe destinataire de la notification
+      selector:
+        text:
+    message:
+      name: Message
+      default: "Changement de présence dans le groupe {{ trigger.event.data.group }}"
+      selector:
+        text:
+
+mode: queued
+
+trigger:
+  - platform: event
+    event_type: !input event_kind
+
+condition:
+  - condition: template
+    value_template: >-
+      {{ trigger.event.data.group == source_group
+         or trigger.event.data.entry_id == source_group }}
+
+variables:
+  source_group: !input source_group
+
+action:
+  - action: groupexa.notify
+    data:
+      group: !input target_group
+      title: Groupexa
+      message: !input message

@@ -71,6 +71,27 @@ function cloneSchedule(sched) {
   };
 }
 
+function cloneNotifications(n) {
+  const o = n && typeof n === "object" ? n : {};
+  return {
+    on_arrive: Boolean(o.on_arrive),
+    on_leave: Boolean(o.on_leave),
+    target_groups: new Set(Array.isArray(o.target_groups) ? o.target_groups : []),
+    notify_services: new Set(Array.isArray(o.notify_services) ? o.notify_services : []),
+    message_arrive: o.message_arrive || "",
+    message_leave: o.message_leave || "",
+  };
+}
+
+function cloneGuest(g) {
+  const o = g && typeof g === "object" ? g : {};
+  return {
+    enabled: Boolean(o.enabled),
+    expires_at: o.expires_at ? String(o.expires_at).slice(0, 16) : "",
+    auto_delete: o.auto_delete !== false,
+  };
+}
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -269,6 +290,8 @@ class GroupexaPanel extends HTMLElement {
       color: group.color || "#03a9f4",
       icon: group.icon || "mdi:account-group",
       schedule: cloneSchedule(group.schedule),
+      notifications: cloneNotifications(group.notifications),
+      guest: cloneGuest(group.guest),
       sidebar_managed: Boolean(group.sidebar_managed),
       sidebar_panels: new Set(group.sidebar_panels || []),
     };
@@ -325,6 +348,19 @@ class GroupexaPanel extends HTMLElement {
             end: w.end,
           })),
         },
+        notifications: {
+          on_arrive: Boolean(this._draft.notifications?.on_arrive),
+          on_leave: Boolean(this._draft.notifications?.on_leave),
+          target_groups: Array.from(this._draft.notifications?.target_groups || []),
+          notify_services: Array.from(this._draft.notifications?.notify_services || []),
+          message_arrive: this._draft.notifications?.message_arrive || "",
+          message_leave: this._draft.notifications?.message_leave || "",
+        },
+        guest: {
+          enabled: Boolean(this._draft.guest?.enabled),
+          expires_at: this._draft.guest?.expires_at || null,
+          auto_delete: this._draft.guest?.auto_delete !== false,
+        },
         sidebar_managed: Boolean(this._draft.sidebar_managed),
         sidebar_panels: Array.from(this._draft.sidebar_panels),
       });
@@ -360,6 +396,69 @@ class GroupexaPanel extends HTMLElement {
     } finally {
       this._previewLoading = false;
       this._render();
+    }
+  }
+
+  _formatExpiresIn(isoStr) {
+    if (!isoStr) return "";
+    const target = new Date(isoStr).getTime();
+    if (Number.isNaN(target)) return "";
+    const diffMin = Math.round((target - Date.now()) / 60000);
+    if (diffMin <= 0) return this._t("guest_expired");
+    const isFr = this._lang() === "fr";
+    const days = Math.floor(diffMin / 1440);
+    const hours = Math.floor((diffMin % 1440) / 60);
+    const mins = diffMin % 60;
+    let rel = "";
+    if (days > 0) rel = days + (isFr ? " j " : "d ") + hours + "h";
+    else if (hours > 0) rel = hours + "h " + mins + "m";
+    else rel = mins + " min";
+    return this._t("guest_expires_in", { rel: rel.trim() });
+  }
+
+  async _handleExport() {
+    if (this._busy) return;
+    try {
+      const data = await this._callWS({ type: "groupexa/export" });
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "groupexa-export-" + new Date().toISOString().slice(0, 10) + ".json";
+      a.click();
+      URL.revokeObjectURL(url);
+      this._showToast(this._t("toast_exported"));
+    } catch (err) {
+      this._showToast(
+        this._t("error_generic", { error: err?.message || String(err) }),
+        true
+      );
+    }
+  }
+
+  async _handleImportFile(file) {
+    if (!file || this._busy) return;
+    try {
+      const text = await file.text();
+      const payload = JSON.parse(text);
+      const res = await this._callWS({
+        type: "groupexa/import",
+        payload,
+        dry_run: true,
+      });
+      this._modal = {
+        type: "import",
+        payload,
+        preview: res.preview,
+      };
+      this._render();
+    } catch (err) {
+      this._showToast(
+        this._t("error_generic", { error: err?.message || String(err) }),
+        true
+      );
     }
   }
 
@@ -399,6 +498,32 @@ class GroupexaPanel extends HTMLElement {
         this._modal = null;
         this._applyState(res.state);
         this._showToast(this._t("toast_deleted", { name: modal.name }));
+      } else if (modal.type === "duplicate") {
+        const input = this.shadowRoot.getElementById("gx-modal-input");
+        const name = (input?.value || "").trim();
+        const res = await this._callWS({
+          type: "groupexa/group/duplicate",
+          entry_id: modal.entry_id,
+          name,
+        });
+        this._modal = null;
+        this._applyState(res.state, res.entry_id);
+        this._showToast(this._t("toast_duplicated", { name }));
+      } else if (modal.type === "import") {
+        const res = await this._callWS({
+          type: "groupexa/import",
+          payload: modal.payload,
+          dry_run: false,
+        });
+        this._modal = null;
+        this._applyState(res.state);
+        const p = res.preview || {};
+        this._showToast(
+          this._t("toast_imported", {
+            created: (p.to_create || []).length,
+            updated: (p.to_update || []).length,
+          })
+        );
       } else if (modal.type === "restore") {
         const res = await this._callWS({
           type: "groupexa/backups/restore",
@@ -441,6 +566,7 @@ class GroupexaPanel extends HTMLElement {
                     </span>
                     <div class="group-name">${escapeHtml(g.name)}</div>
                     ${g.schedule?.enabled ? `<span class="tag ${g.active !== false ? "ok" : "warn"}">${escapeHtml(this._t(g.active !== false ? "schedule_active_badge" : "schedule_inactive_badge"))}</span>` : ""}
+                    ${g.guest?.enabled && g.guest?.expires_at ? `<span class="tag warn">${escapeHtml(this._formatExpiresIn(g.guest.expires_at))}</span>` : ""}
                   </div>
                   <div class="group-meta">
                     <span class="pill">${escapeHtml(
@@ -463,6 +589,9 @@ class GroupexaPanel extends HTMLElement {
                   </div>
                 </div>
                 <div class="group-actions">
+                  <button class="icon-btn" data-duplicate="${escapeHtml(
+                    g.entry_id
+                  )}" title="${escapeHtml(this._t("btn_duplicate"))}">⧉</button>
                   <button class="icon-btn" data-rename="${escapeHtml(
                     g.entry_id
                   )}" title="${escapeHtml(this._t("btn_rename"))}">✎</button>
@@ -684,14 +813,24 @@ class GroupexaPanel extends HTMLElement {
         </section>
 
         ${this._renderAppearanceEditorSection()}
+        ${(selected.missing_items || []).length ? `<div class="warning">${escapeHtml(this._t("missing_items_warning", { count: selected.missing_items.length }))}</div>` : ""}
         ${this._renderScheduleEditorSection()}
+        ${this._renderGuestEditorSection()}
+        ${this._renderNotificationsEditorSection()}
         ${this._renderSidebarEditorSection()}
       `;
     }
 
     return `
       <div class="layout">
-        <aside class="sidebar-list card">${listHtml}</aside>
+        <aside class="sidebar-list card">
+          ${listHtml}
+          <div class="sidebar-tools">
+            <button type="button" class="btn small" id="gx-export">${escapeHtml(this._t("btn_export"))}</button>
+            <button type="button" class="btn small" id="gx-import-btn">${escapeHtml(this._t("btn_import"))}</button>
+            <input type="file" id="gx-import-file" accept="application/json,.json" style="display:none" />
+          </div>
+        </aside>
         <main class="editor">${editorHtml}</main>
       </div>
     `;
@@ -918,6 +1057,141 @@ class GroupexaPanel extends HTMLElement {
         ${contentHtml}
       </div>
     `;
+  }
+
+  _renderGuestEditorSection() {
+    const guest = this._draft?.guest || cloneGuest(null);
+    const enabled = Boolean(guest.enabled);
+    const details = enabled
+      ? `
+        <div class="sched-body">
+          <div class="date-row">
+            <label>${escapeHtml(this._t("guest_expires_at"))} <input type="datetime-local" id="gx-guest-expires" value="${escapeHtml(guest.expires_at || "")}" /></label>
+          </div>
+          <label class="check-row">
+            <input type="checkbox" id="gx-guest-autodel" ${guest.auto_delete !== false ? "checked" : ""} />
+            <span class="check-label">${escapeHtml(this._t("guest_auto_delete"))}</span>
+          </label>
+        </div>
+      `
+      : "";
+    return `
+      <section class="card">
+        <h3>${escapeHtml(this._t("section_guest"))}</h3>
+        <div class="hint">${escapeHtml(this._t("guest_hint"))}</div>
+        <label class="check-row">
+          <input type="checkbox" id="gx-guest-enabled" ${enabled ? "checked" : ""} />
+          <span class="check-label">${escapeHtml(this._t("guest_enable"))}</span>
+        </label>
+        ${details}
+      </section>
+    `;
+  }
+
+  _renderNotificationsEditorSection() {
+    const notif = this._draft?.notifications || cloneNotifications(null);
+    const groups = this._state?.groups || [];
+    const services = this._state?.notify_services || [];
+    const enabled = notif.on_arrive || notif.on_leave;
+
+    const targetGroupsHtml = groups
+      .map(
+        (g) => `
+        <label class="check-row">
+          <input type="checkbox" data-notif-group="${escapeHtml(g.entry_id)}" ${notif.target_groups.has(g.entry_id) ? "checked" : ""} />
+          <span class="check-label">${escapeHtml(g.name)}</span>
+        </label>
+      `
+      )
+      .join("");
+
+    const servicesHtml = services.length
+      ? services
+          .map(
+            (s) => `
+            <label class="check-row">
+              <input type="checkbox" data-notif-svc="${escapeHtml(s)}" ${notif.notify_services.has(s) ? "checked" : ""} />
+              <span class="check-label">${escapeHtml(s)}</span>
+            </label>
+          `
+          )
+          .join("")
+      : "";
+
+    const details = enabled
+      ? `
+        <div class="sched-body">
+          <div class="split">
+            <div>
+              <h4>${escapeHtml(this._t("notif_target_groups"))}</h4>
+              <div class="check-list">${targetGroupsHtml}</div>
+            </div>
+            ${servicesHtml ? `<div><h4>${escapeHtml(this._t("notif_services"))}</h4><div class="check-list">${servicesHtml}</div></div>` : ""}
+          </div>
+          <div class="split">
+            <div>
+              <h4>${escapeHtml(this._t("notif_msg_arrive"))}</h4>
+              <input type="text" id="gx-notif-msg-arrive" class="text-input" value="${escapeHtml(notif.message_arrive)}" placeholder="{person} est arrivé(e) ({group})" />
+            </div>
+            <div>
+              <h4>${escapeHtml(this._t("notif_msg_leave"))}</h4>
+              <input type="text" id="gx-notif-msg-leave" class="text-input" value="${escapeHtml(notif.message_leave)}" placeholder="{person} est parti(e) ({group})" />
+            </div>
+          </div>
+        </div>
+      `
+      : "";
+
+    return `
+      <section class="card">
+        <h3>${escapeHtml(this._t("section_notifications"))}</h3>
+        <div class="hint">${escapeHtml(this._t("notif_hint"))}</div>
+        <label class="check-row">
+          <input type="checkbox" id="gx-notif-arrive" ${notif.on_arrive ? "checked" : ""} />
+          <span class="check-label">${escapeHtml(this._t("notif_on_arrive"))}</span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="gx-notif-leave" ${notif.on_leave ? "checked" : ""} />
+          <span class="check-label">${escapeHtml(this._t("notif_on_leave"))}</span>
+        </label>
+        ${details}
+      </section>
+    `;
+  }
+
+  _renderAuditTab() {
+    const entries = this._state?.audit || [];
+    const content = entries.length
+      ? `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>${escapeHtml(this._t("audit_col_date"))}</th>
+                <th>${escapeHtml(this._t("audit_col_actor"))}</th>
+                <th>${escapeHtml(this._t("audit_col_action"))}</th>
+                <th>${escapeHtml(this._t("audit_col_target"))}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${entries
+                .map(
+                  (e) => `
+                  <tr>
+                    <td>${escapeHtml(formatDate(e.timestamp, this._lang()))}</td>
+                    <td>${escapeHtml(e.actor_name || "system")}</td>
+                    <td><span class="tag">${escapeHtml(e.action)}</span></td>
+                    <td>${escapeHtml(e.target || "—")}</td>
+                  </tr>
+                `
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>
+      `
+      : `<div class="empty">${escapeHtml(this._t("audit_empty"))}</div>`;
+    return `<div class="card"><div class="hint">${escapeHtml(this._t("audit_intro"))}</div>${content}</div>`;
   }
 
   _renderSidebarEditorSection() {
@@ -1273,6 +1547,26 @@ class GroupexaPanel extends HTMLElement {
           m.name
         )}" autofocus />
       `;
+    } else if (m.type === "duplicate") {
+      title = this._t("modal_duplicate_title");
+      body = `
+        <label class="field-label" for="gx-modal-input">${escapeHtml(this._t("modal_duplicate_label"))}</label>
+        <input id="gx-modal-input" class="input" type="text" value="${escapeHtml(m.name + " (copie)")}" />
+      `;
+    } else if (m.type === "import") {
+      title = this._t("modal_import_title");
+      const p = m.preview || {};
+      const c = p.to_create || [];
+      const u = p.to_update || [];
+      const un = p.unchanged || [];
+      body =
+        c.length || u.length
+          ? `
+            ${c.length ? `<p><strong>${escapeHtml(this._t("import_preview_create", { count: c.length }))}</strong> ${escapeHtml(c.join(", "))}</p>` : ""}
+            ${u.length ? `<p><strong>${escapeHtml(this._t("import_preview_update", { count: u.length }))}</strong> ${escapeHtml(u.join(", "))}</p>` : ""}
+            ${un.length ? `<p class="muted-text">${escapeHtml(this._t("import_preview_unchanged", { count: un.length }))}</p>` : ""}
+          `
+          : `<p class="muted-text">${escapeHtml(this._t("import_preview_empty"))}</p>`;
     } else if (m.type === "delete") {
       title = this._t("modal_delete_title");
       body = `<p>${escapeHtml(
@@ -1328,6 +1622,8 @@ class GroupexaPanel extends HTMLElement {
       bodyHtml = this._renderPreviewTab();
     } else if (this._activeTab === "backups") {
       bodyHtml = this._renderBackupsTab();
+    } else if (this._activeTab === "audit") {
+      bodyHtml = this._renderAuditTab();
     } else {
       bodyHtml = this._renderGroupsTab();
     }
@@ -1441,7 +1737,7 @@ class GroupexaPanel extends HTMLElement {
           font-size: 13px;
           line-height: 1.4;
         }
-        .tabs {
+        .tabs { flex-wrap: wrap; 
           display: flex;
           gap: 6px;
           border-bottom: 1px solid var(--divider-color, #e0e0e0);
@@ -1774,6 +2070,7 @@ cd /workspace/groupexa && git diff --stat
         .preview-view { padding: 6px 8px; border-radius: 6px; margin-bottom: 6px; background: rgba(127, 127, 127, 0.06); }
         .preview-view.hid { opacity: 0.65; }
         .preview-view-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .sidebar-tools { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--divider-color, rgba(127, 127, 127, 0.2)); }
       </style>
 
       <header class="topbar ${(this._narrow ? "narrow" : "")}">
@@ -1832,6 +2129,9 @@ cd /workspace/groupexa && git diff --stat
             <button class="tab ${
               this._activeTab === "backups" ? "active" : ""
             }" data-tab="backups">${escapeHtml(this._t("tab_backups"))}</button>
+            <button class="tab ${
+              this._activeTab === "audit" ? "active" : ""
+            }" data-tab="audit">${escapeHtml(this._t("tab_audit"))}</button>
           </nav>
         `
             : ""
@@ -1930,6 +2230,100 @@ cd /workspace/groupexa && git diff --stat
         this._resetDraftFromSelected();
         this._render();
       });
+    });
+
+    root.querySelectorAll("[data-duplicate]").forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const g = (this._state?.groups || []).find(
+          (x) => x.entry_id === el.dataset.duplicate
+        );
+        if (g) {
+          this._modal = { type: "duplicate", entry_id: g.entry_id, name: g.name };
+          this._render();
+        }
+      });
+    });
+
+    root.getElementById("gx-export")?.addEventListener("click", () => {
+      this._handleExport();
+    });
+
+    root.getElementById("gx-import-btn")?.addEventListener("click", () => {
+      root.getElementById("gx-import-file")?.click();
+    });
+
+    root.getElementById("gx-import-file")?.addEventListener("change", (ev) => {
+      const file = ev.target.files?.[0];
+      if (file) this._handleImportFile(file);
+      ev.target.value = "";
+    });
+
+    root.getElementById("gx-guest-enabled")?.addEventListener("change", (ev) => {
+      if (!this._draft) return;
+      this._draft.guest.enabled = Boolean(ev.target.checked);
+      this._dirty = true;
+      this._render();
+    });
+
+    root.getElementById("gx-guest-expires")?.addEventListener("change", (ev) => {
+      if (!this._draft) return;
+      this._draft.guest.expires_at = ev.target.value || "";
+      this._dirty = true;
+      this._render();
+    });
+
+    root.getElementById("gx-guest-autodel")?.addEventListener("change", (ev) => {
+      if (!this._draft) return;
+      this._draft.guest.auto_delete = Boolean(ev.target.checked);
+      this._dirty = true;
+      this._render();
+    });
+
+    root.getElementById("gx-notif-arrive")?.addEventListener("change", (ev) => {
+      if (!this._draft) return;
+      this._draft.notifications.on_arrive = Boolean(ev.target.checked);
+      this._dirty = true;
+      this._render();
+    });
+
+    root.getElementById("gx-notif-leave")?.addEventListener("change", (ev) => {
+      if (!this._draft) return;
+      this._draft.notifications.on_leave = Boolean(ev.target.checked);
+      this._dirty = true;
+      this._render();
+    });
+
+    root.querySelectorAll("[data-notif-group]").forEach((el) => {
+      el.addEventListener("change", () => {
+        if (!this._draft) return;
+        if (el.checked) this._draft.notifications.target_groups.add(el.dataset.notifGroup);
+        else this._draft.notifications.target_groups.delete(el.dataset.notifGroup);
+        this._dirty = true;
+        this._render();
+      });
+    });
+
+    root.querySelectorAll("[data-notif-svc]").forEach((el) => {
+      el.addEventListener("change", () => {
+        if (!this._draft) return;
+        if (el.checked) this._draft.notifications.notify_services.add(el.dataset.notifSvc);
+        else this._draft.notifications.notify_services.delete(el.dataset.notifSvc);
+        this._dirty = true;
+        this._render();
+      });
+    });
+
+    root.getElementById("gx-notif-msg-arrive")?.addEventListener("change", (ev) => {
+      if (!this._draft) return;
+      this._draft.notifications.message_arrive = ev.target.value;
+      this._dirty = true;
+    });
+
+    root.getElementById("gx-notif-msg-leave")?.addEventListener("change", (ev) => {
+      if (!this._draft) return;
+      this._draft.notifications.message_leave = ev.target.value;
+      this._dirty = true;
     });
 
     root.querySelectorAll("[data-rename]").forEach((el) => {

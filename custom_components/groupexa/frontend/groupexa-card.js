@@ -14,6 +14,8 @@ const CARD_I18N = {
     no_members: "Aucun membre dans ce groupe.",
     active: "Actif",
     inactive: "Inactif (hors horaire)",
+    guest_expires_in: "Expire dans {rel}",
+    guest_expired: "Expiré",
     home: "À la maison",
     away: "Absent",
     editor_groups: "Groupes à afficher",
@@ -33,6 +35,8 @@ const CARD_I18N = {
     no_members: "No members in this group.",
     active: "Active",
     inactive: "Inactive (outside schedule)",
+    guest_expires_in: "Expires in {rel}",
+    guest_expired: "Expired",
     home: "Home",
     away: "Away",
     editor_groups: "Groups to display",
@@ -66,6 +70,23 @@ function gxT(hass, key, vars = {}) {
     text = text.replaceAll("{" + k + "}", String(v ?? ""));
   }
   return text;
+}
+
+function gxFormatExpiresIn(hass, isoStr) {
+  if (!isoStr) return "";
+  const target = new Date(isoStr).getTime();
+  if (Number.isNaN(target)) return "";
+  const diffMin = Math.round((target - Date.now()) / 60000);
+  if (diffMin <= 0) return gxT(hass, "guest_expired");
+  const isFr = gxLang(hass) === "fr";
+  const days = Math.floor(diffMin / 1440);
+  const hours = Math.floor((diffMin % 1440) / 60);
+  const mins = diffMin % 60;
+  let rel = "";
+  if (days > 0) rel = days + (isFr ? " j " : "d ") + hours + "h";
+  else if (hours > 0) rel = hours + "h " + mins + "m";
+  else rel = mins + " min";
+  return gxT(hass, "guest_expires_in", { rel: rel.trim() });
 }
 
 function gxInitials(name) {
@@ -426,11 +447,13 @@ class GroupexaCard extends HTMLElement {
           const present = Number(st.state) || 0;
           const active = a.active !== false;
           const schedOff = showSchedule && a.schedule_enabled && !active;
+          const guestTxt = a.guest_enabled && a.guest_expires_at ? gxFormatExpiresIn(hass, a.guest_expires_at) : "";
           return (
             '<div class="badge-chip ' + (active ? "" : "inactive") + '" style="--gx-color:' + gxEsc(color) + '">' +
             '<span class="badge-icon"><ha-icon icon="' + gxEsc(icon) + '"></ha-icon></span>' +
             "<span>" + gxEsc(name) + "</span>" +
             '<span class="badge-count">' + gxEsc(present + "/" + total) + "</span>" +
+            (guestTxt ? '<span class="sched-pill off">' + gxEsc(guestTxt) + "</span>" : "") +
             (schedOff ? '<span class="sched-pill off">' + gxEsc(gxT(hass, "inactive")) + "</span>" : "") +
             "</div>"
           );
@@ -459,12 +482,16 @@ class GroupexaCard extends HTMLElement {
         const present = members.filter((m) => m.home).length;
         const total = members.length || Number(a.member_count ?? 0);
         const active = a.active !== false;
+        const guestTxt = a.guest_enabled && a.guest_expires_at ? gxFormatExpiresIn(hass, a.guest_expires_at) : "";
+        const guestBadge = guestTxt
+          ? '<span class="sched-pill off">' + gxEsc(guestTxt) + "</span>"
+          : "";
         const schedBadge =
-          showSchedule && a.schedule_enabled
+          (showSchedule && a.schedule_enabled
             ? '<span class="sched-pill ' + (active ? "on" : "off") + '">' +
               gxEsc(gxT(hass, active ? "active" : "inactive")) +
               "</span>"
-            : "";
+            : "") + guestBadge;
 
         const avatarsHtml = members.length
           ? '<div class="avatars">' +

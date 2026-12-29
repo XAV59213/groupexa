@@ -214,6 +214,35 @@ Each group can enable time and/or date restrictions (evaluated in Home Assistant
 - Outside active windows, the group becomes **inactive**: members lose views, sections, cards, and sidebar entries granted only by that group (other active groups still apply via union, and administrators are never restricted).
 - A **binary sensor** (`binary_sensor.<group>_group_active`) tracks whether each group is currently active, and Groupexa automatically resynchronizes at each boundary.
 
+## 🔐 Stable card/section tracking, Diagnostics & Repairs
+
+- **Content fingerprint tracking**: Groupexa never injects custom keys into Lovelace YAML (Home Assistant visual editors using `superstruct` can reject unknown keys). Each card and section is tracked by a deterministic content fingerprint (excluding `visibility`), surviving **reordering, insertions, and deletions** of sibling cards/sections.
+- **Automatic 0.3.0 migration & tolerant reconciliation**: legacy index-based links (`s:0|c:0`) are migrated automatically to stable fingerprints (`sfp:` / `cfp:`). Minor edits are reconciled automatically; deleted cards/sections are flagged in both the panel and Home Assistant **Repairs**.
+- **Diagnostics & Repairs**: `diagnostics.py` provides redacted per-group diagnostics (user IDs, persons, and `notify.*` services masked). Home Assistant **Repairs** automatically reports missing views/cards, linked YAML dashboards, persons without `user_id`, and manual `user` condition conflicts, with one-click fix flows where applicable.
+
+## ⚡ Automations, Notifications & Blueprint
+
+- **Device triggers & bus events**: each group device exposes 8 triggers and fires `groupexa_*` events (`groupexa_first_arrived`, `groupexa_last_left`, `groupexa_all_home`, `groupexa_group_empty`, `groupexa_group_activated`, `groupexa_group_deactivated`, `groupexa_member_added`, `groupexa_member_removed`) with `group`, `entry_id`, `person`, `user_id`, `present_count`, and `member_count`.
+- **`groupexa.notify` service & presence rules**: notifies target group members' `mobile_app` devices (auto-resolved via `user → person → device_tracker → notify.mobile_app_*`, or explicit `notify.*` services). Allowed for internal automations/scripts and administrators (blocked for non-admins). A ready-to-use blueprint is included at `blueprints/automation/groupexa_presence_notify.yaml`.
+
+```yaml
+action: groupexa.notify
+data:
+  group: Family
+  title: Groupexa
+  message: "Everyone is home ({group})!"
+```
+
+## 📋 Duplicate, JSON Export/Import, Audit Log & Guest Mode
+
+- **Duplicate & Export/Import**: duplicate any group with anti-duplicate name checks, export the full Groupexa config as versioned JSON, and import with a **dry-run change preview** before confirmation.
+- **Audit log**: the **Audit log** tab tracks the last 500 changes (who, when, what) in `.storage/groupexa.audit_log`.
+- **Temporary guest mode**: set an expiration date/time on a guest group. On expiration, it is automatically deleted (or deactivated only), visibilities are restored, an audit entry is logged, and a persistent notification is created. An *"Expires in …"* badge appears in both the panel and `custom:groupexa-card`.
+
+<p align="center">
+  <img src="docs/images/journal-groupexa.png" alt="Audit log tab in the Groupexa 0.4.0 panel" width="100%">
+</p>
+
 ## 🧪 Development
 
 The tests check, among other things, that `translations/fr.json` and `translations/en.json` contain exactly the same keys as `strings.json`, as well as FR/EN parity for `frontend/translations.json`.

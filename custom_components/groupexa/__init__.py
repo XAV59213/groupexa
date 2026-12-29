@@ -28,9 +28,11 @@ from homeassistant.helpers.typing import ConfigType
 from .const import (
     CONF_COLOR,
     CONF_GROUP,
+    CONF_GUEST,
     CONF_ICON,
     CONF_ITEMS,
     CONF_MEMBER,
+    CONF_NOTIFICATIONS,
     CONF_PERSONS,
     CONF_SCHEDULE,
     CONF_SIDEBAR_MANAGED,
@@ -38,12 +40,16 @@ from .const import (
     CONF_USERS,
     CONF_VIEWS,
     DOMAIN,
+    EVENT_MEMBER_ADDED,
+    EVENT_MEMBER_REMOVED,
     SERVICE_ADD_MEMBER,
+    SERVICE_NOTIFY,
     SERVICE_REMOVE_MEMBER,
     SERVICE_SYNC,
 )
 from .frontend import async_register_panel, async_unregister_panel
 from .lovelace_sync import LovelaceSync, entry_settings, normalize_group_name
+from .notifications import async_send_group_notification
 from .websocket_api import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
@@ -59,6 +65,15 @@ SERVICE_MEMBER_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_GROUP): cv.string,
         vol.Required(CONF_MEMBER): cv.string,
+    }
+)
+SERVICE_NOTIFY_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_GROUP): cv.string,
+        vol.Required("message"): cv.string,
+        vol.Optional("title"): cv.string,
+        vol.Optional("data"): dict,
+        vol.Optional("notify_services"): [cv.string],
     }
 )
 
@@ -127,16 +142,56 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             CONF_COLOR: settings[CONF_COLOR],
             CONF_ICON: settings[CONF_ICON],
             CONF_SCHEDULE: settings[CONF_SCHEDULE],
+            CONF_NOTIFICATIONS: settings[CONF_NOTIFICATIONS],
+            CONF_GUEST: settings[CONF_GUEST],
             key: members,
         }
-        # La mise à jour déclenche le rechargement de l'entrée, puis la synchro.
         hass.config_entries.async_update_entry(entry, options=options)
+        hass.bus.async_fire(
+            EVENT_MEMBER_ADDED if add else EVENT_MEMBER_REMOVED,
+            {
+                "group": entry.title,
+                "entry_id": entry.entry_id,
+                "person": member
+                if key == CONF_PERSONS
+                else manager.person_for_user(member),
+                "user_id": member
+                if key == CONF_USERS
+                else manager.user_for_person(member),
+            },
+        )
+        await manager.audit.async_log(
+            "member_added" if add else "member_removed",
+            entry.title,
+            actor_id=call.context.user_id,
+            details={"member": member},
+        )
 
     async def _handle_add(call: ServiceCall) -> None:
         await _async_change_member(call, True)
 
     async def _handle_remove(call: ServiceCall) -> None:
         await _async_change_member(call, False)
+
+    async def _handle_notify(call: ServiceCall) -> dict[str, Any]:
+        await _async_check_admin(hass, call)
+        entry = manager.find_group(call.data[CONF_GROUP])
+        if entry is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="group_not_found",
+                translation_placeholders={"group": call.data[CONF_GROUP]},
+            )
+        msg = str(call.data["message"]).replace("{group}", entry.title)
+        return await async_send_group_notification(
+            hass,
+            entry,
+            manager,
+            message=msg,
+            title=call.data.get("title"),
+            data=call.data.get("data"),
+            notify_services=call.data.get("notify_services"),
+        )
 
     hass.services.async_register(
         DOMAIN,
@@ -153,6 +208,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         SERVICE_REMOVE_MEMBER,
         _handle_remove,
         schema=SERVICE_MEMBER_SCHEMA,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_NOTIFY,
+        _handle_notify,
+        schema=SERVICE_NOTIFY_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
     )
 
     async_register_websocket_commands(hass)
@@ -248,7 +310,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) -> 
 async def _async_update_listener(
     hass: HomeAssistant, entry: GroupexaConfigEntry
 ) -> None:
-    """Recharge le groupe quand ses options changent."""
+    """Recharge le groupe quand ses options changent (sauf migration interne)."""
+    manager: LovelaceSync | None = hass.data.get(DOMAIN)
+    if manager is not None and manager._migrating:
+        return
     await hass.config_entries.async_reload(entry.entry_id)
 
 
