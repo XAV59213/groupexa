@@ -279,6 +279,30 @@ data:
   <img src="docs/images/panel-tour-v060.png" alt="Groupexa 0.6.0 guided tour in the sidebar panel" width="100%">
 </p>
 
+
+## 🏆 Quality (Integration Quality Scale)
+
+[![Quality Scale: Platinum (self-assessment)](https://img.shields.io/badge/Quality%20Scale-Platinum%20(self--assessment)-e5e4e2?logo=home-assistant&logoColor=white)](custom_components/groupexa/quality_scale.yaml)
+
+Groupexa follows the **Bronze → Silver → Gold → Platinum** rules of the [Home Assistant Integration Quality Scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/), documented rule by rule in [`custom_components/groupexa/quality_scale.yaml`](custom_components/groupexa/quality_scale.yaml):
+
+- **Strict typing**: `mypy --strict custom_components/groupexa` with 0 errors in CI + PEP 561 `py.typed` marker + typed `ConfigEntry[LovelaceSync]` (`runtime_data`).
+- **Test coverage**: **≥ 95%** overall line coverage enforced in CI (`pytest-cov --cov-fail-under=95`) and **100%** on `config_flow.py`.
+- **Native HA UX**: reconfiguration flow (`reconfiguration-flow`), icon translations (`icons.json`), exception translations, redacted diagnostics, guided repair flows (`repairs.py`), `PARALLEL_UPDATES = 0`, stale device cleanup (`stale-devices`), zero external dependencies.
+
+> ℹ️ **Transparency note**: official *Integration Quality Scale* tiers are only awarded by the Home Assistant team to **Core** integrations. This badge reflects an **honest, CI-verified self-assessment** of Groupexa as a HACS custom integration.
+
+## 🔄 Data updates, troubleshooting & removal
+
+- **Data updates (`local_push`)**: Groupexa uses zero polling. Entities and Lovelace visibility react immediately to local Home Assistant events (`person.*` state changes, group option updates, schedule transitions, and guest expirations).
+- **Troubleshooting**:
+  - *A view or card does not update*: ensure the dashboard is in **Storage (UI) mode** (not YAML mode), then call `groupexa.sync`. Missing views/cards and YAML dashboards are automatically surfaced under **Settings → System → Repairs**.
+  - *Administrators still see everything*: by design, administrators always retain full access to all views and sidebar panels.
+  - *Sharing diagnostics*: go to **Settings → Devices & services → Groupexa → ⋮ → Download diagnostics** (personal identifiers are automatically redacted).
+- **Removal / Uninstall**:
+  - Deleting a group (from the Groupexa panel or **Settings → Devices & services → Groupexa**) automatically restores the original visibility of views, cards, sections, sidebar panels, and default dashboard no longer managed by any remaining group.
+  - To uninstall completely: delete all groups, remove the repository from **HACS**, and restart Home Assistant.
+
 ## 🧪 Development
 
 The tests check, among other things, that `translations/fr.json` and `translations/en.json` contain exactly the same keys as `strings.json`, as well as FR/EN parity for `frontend/translations.json`.
@@ -286,7 +310,8 @@ The tests check, among other things, that `translations/fr.json` and `translatio
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements_test.txt
-pytest -q
+mypy custom_components/groupexa
+pytest --cov=custom_components/groupexa --cov-fail-under=95 -q
 ```
 
 ## 📄 License

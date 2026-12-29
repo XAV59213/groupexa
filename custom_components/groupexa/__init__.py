@@ -8,8 +8,8 @@ from typing import Any
 try:
     # Home Assistant récent utilise probatio, les versions précédentes voluptuous.
     import probatio as vol
-except ImportError:
-    import voluptuous as vol
+except ImportError:  # pragma: no cover
+    import voluptuous as vol  # type: ignore[no-redef]
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_PANELS_UPDATED, Platform
@@ -22,6 +22,7 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.typing import ConfigType
 
@@ -62,7 +63,7 @@ PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-type GroupexaConfigEntry = ConfigEntry
+type GroupexaConfigEntry = ConfigEntry[LovelaceSync]
 
 SERVICE_SYNC_SCHEMA = vol.Schema({})
 SERVICE_MEMBER_SCHEMA = vol.Schema(
@@ -83,7 +84,8 @@ SERVICE_NOTIFY_SCHEMA = vol.Schema(
 
 
 def _manager(hass: HomeAssistant) -> LovelaceSync:
-    return hass.data[DOMAIN]
+    manager: LovelaceSync = hass.data[DOMAIN]
+    return manager
 
 
 async def _async_check_admin(hass: HomeAssistant, call: ServiceCall) -> None:
@@ -304,6 +306,7 @@ def _async_watch_panels(hass: HomeAssistant, manager: LovelaceSync) -> None:
 async def async_setup_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) -> bool:
     """Configure un groupe."""
     manager = _manager(hass)
+    entry.runtime_data = manager
     manager.excluded_entries.discard(entry.entry_id)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -352,3 +355,12 @@ async def async_remove_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) ->
         await manager.async_sync()
     finally:
         manager.excluded_entries.discard(entry.entry_id)
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant,
+    config_entry: GroupexaConfigEntry,
+    device_entry: dr.DeviceEntry,
+) -> bool:
+    """Autorise la suppression d'un appareil obsolète qui ne correspond plus au groupe."""
+    return (DOMAIN, config_entry.entry_id) not in device_entry.identifiers

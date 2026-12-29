@@ -4,25 +4,30 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.binary_sensor import BinarySensorEntity
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntity,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import GroupexaConfigEntry
 from .const import CONF_ICON, CONF_SCHEDULE, DOMAIN, SIGNAL_SCHEDULE_UPDATED
 from .lovelace_sync import LovelaceSync, entry_settings
 from .schedule import is_schedule_active, next_schedule_change
 
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: GroupexaConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Ajoute le capteur binaire d'activité du groupe."""
-    async_add_entities([GroupexaGroupActiveBinarySensor(hass.data[DOMAIN], entry)])
+    async_add_entities([GroupexaGroupActiveBinarySensor(entry.runtime_data, entry)])
 
 
 class GroupexaGroupActiveBinarySensor(BinarySensorEntity):
@@ -30,9 +35,10 @@ class GroupexaGroupActiveBinarySensor(BinarySensorEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "group_active"
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
     _attr_should_poll = False
 
-    def __init__(self, manager: LovelaceSync, entry: ConfigEntry) -> None:
+    def __init__(self, manager: LovelaceSync, entry: GroupexaConfigEntry) -> None:
         """Initialise le capteur binaire."""
         self._manager = manager
         self._entry = entry
@@ -59,7 +65,7 @@ class GroupexaGroupActiveBinarySensor(BinarySensorEntity):
     @property
     def icon(self) -> str:
         """Icône du groupe."""
-        return entry_settings(self._entry)[CONF_ICON]
+        return str(entry_settings(self._entry)[CONF_ICON])
 
     @property
     def is_on(self) -> bool:

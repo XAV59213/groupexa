@@ -14,6 +14,20 @@
           "users": "Account utente Home Assistant che appartengono al gruppo.",
           "persons": "Entità person.* che appartengono al gruppo. Sono collegate a un utente tramite il loro attributo user_id."
         }
+      },
+      "reconfigure": {
+        "title": "Riconfigura il gruppo {group}",
+        "description": "Rinomina questo gruppo o aggiorna i suoi utenti e persone di Home Assistant.",
+        "data": {
+          "name": "Nome del gruppo",
+          "users": "Utenti",
+          "persons": "Persone"
+        },
+        "data_description": {
+          "name": "Nome univoco del gruppo.",
+          "users": "Account utente Home Assistant del gruppo.",
+          "persons": "Entità person.* del gruppo."
+        }
       }
     },
     "error": {
@@ -21,7 +35,8 @@
     },
     "abort": {
       "already_configured": "Questo gruppo esiste già. Eliminalo prima di ricrearlo.",
-      "name_required": "Il nome del gruppo è obbligatorio."
+      "name_required": "Il nome del gruppo è obbligatorio.",
+      "reconfigure_successful": "Riconfigurazione completata con successo."
     }
   },
   "options": {

@@ -14,6 +14,20 @@
           "users": "Home Assistant-gebruikersaccounts die bij de groep horen.",
           "persons": "person.*-entiteiten die bij de groep horen. Ze worden via hun user_id-attribuut aan een gebruiker gekoppeld."
         }
+      },
+      "reconfigure": {
+        "title": "Groep {group} opnieuw configureren",
+        "description": "Hernoem deze groep of werk de Home Assistant-gebruikers en -personen bij.",
+        "data": {
+          "name": "Groepsnaam",
+          "users": "Gebruikers",
+          "persons": "Personen"
+        },
+        "data_description": {
+          "name": "Unieke naam van de groep.",
+          "users": "Home Assistant-gebruikersaccounts in deze groep.",
+          "persons": "person.*-entiteiten in deze groep."
+        }
       }
     },
     "error": {
@@ -21,7 +35,8 @@
     },
     "abort": {
       "already_configured": "Deze groep bestaat al. Verwijder haar eerst om haar opnieuw aan te maken.",
-      "name_required": "De groepsnaam is verplicht."
+      "name_required": "De groepsnaam is verplicht.",
+      "reconfigure_successful": "Herconfiguratie geslaagd."
     }
   },
   "options": {

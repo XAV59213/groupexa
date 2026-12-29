@@ -1,0 +1,10 @@
+[tool.mypy]
+python_version = "3.14"
+strict = true
+ignore_missing_imports = true
+implicit_reexport = true
+warn_unused_ignores = false
+warn_unreachable = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

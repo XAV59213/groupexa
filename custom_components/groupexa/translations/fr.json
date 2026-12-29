@@ -14,6 +14,20 @@
           "users": "Comptes utilisateurs Home Assistant membres du groupe.",
           "persons": "Entités person.* membres du groupe. Elles sont converties en utilisateur via leur attribut user_id."
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigurer le groupe {group}",
+        "description": "Renomme ce groupe ou modifie ses utilisateurs et personnes Home Assistant.",
+        "data": {
+          "name": "Nom du groupe",
+          "users": "Utilisateurs",
+          "persons": "Personnes"
+        },
+        "data_description": {
+          "name": "Nom unique du groupe.",
+          "users": "Comptes utilisateurs Home Assistant membres du groupe.",
+          "persons": "Entités person.* membres du groupe."
+        }
       }
     },
     "error": {
@@ -21,7 +35,8 @@
     },
     "abort": {
       "already_configured": "Ce groupe existe déjà. Supprimez-le d'abord pour le recréer.",
-      "name_required": "Le nom du groupe est obligatoire."
+      "name_required": "Le nom du groupe est obligatoire.",
+      "reconfigure_successful": "Reconfiguration effectuée avec succès."
     }
   },
   "options": {

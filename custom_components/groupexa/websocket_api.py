@@ -8,8 +8,8 @@ from typing import Any
 try:
     # Home Assistant récent utilise probatio, les versions précédentes voluptuous.
     import probatio as vol
-except ImportError:
-    import voluptuous as vol
+except ImportError:  # pragma: no cover
+    import voluptuous as vol  # type: ignore[no-redef]
 
 from homeassistant.components import websocket_api
 from homeassistant.const import STATE_HOME
@@ -60,7 +60,8 @@ from .sidebar_sync import list_sidebar_panels
 
 
 def _manager(hass: HomeAssistant) -> LovelaceSync:
-    return hass.data[DOMAIN]
+    manager: LovelaceSync = hass.data[DOMAIN]
+    return manager
 
 
 async def _async_translate_error(
@@ -165,11 +166,12 @@ async def _async_build_state(
         manager.active_group_entries(), manager.resolve_user_ids
     )
     for u in users:
+        uid_str = str(u["id"])
         u["default_panel_managed"] = (not u["is_admin"]) and (
-            u["id"] in desired_default_panels
+            uid_str in desired_default_panels
         )
         u["default_panel"] = (
-            None if u["is_admin"] else desired_default_panels.get(u["id"])
+            None if u["is_admin"] else desired_default_panels.get(uid_str)
         )
 
     groups = []
@@ -541,8 +543,8 @@ async def ws_update_group(
     }
     prev_users = set(settings[CONF_USERS])
     prev_persons = set(settings[CONF_PERSONS])
-    next_users = set(options[CONF_USERS])
-    next_persons = set(options[CONF_PERSONS])
+    next_users = {str(x) for x in options[CONF_USERS]}  # type: ignore[attr-defined]
+    next_persons = {str(x) for x in options[CONF_PERSONS]}  # type: ignore[attr-defined]
 
     hass.config_entries.async_update_entry(entry, options=options)
     await hass.async_block_till_done()

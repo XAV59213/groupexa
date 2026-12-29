@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
+from . import GroupexaConfigEntry
 from .const import (
     CONF_COLOR,
     CONF_GUEST,
@@ -37,11 +37,13 @@ TO_REDACT = {
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: ConfigEntry
+    hass: HomeAssistant, entry: GroupexaConfigEntry
 ) -> dict[str, Any]:
     """Retourne les diagnostics anonymisés d'un groupe Groupexa."""
     settings = entry_settings(entry)
-    manager: LovelaceSync | None = hass.data.get(DOMAIN)
+    manager: LovelaceSync | None = getattr(
+        entry, "runtime_data", None
+    ) or hass.data.get(DOMAIN)
 
     active = True
     members_count = len(settings[CONF_USERS]) + len(settings[CONF_PERSONS])
@@ -82,4 +84,5 @@ async def async_get_config_entry_diagnostics(
             "missing_items": missing_items,
         },
     }
-    return async_redact_data(payload, TO_REDACT)
+    redacted: dict[str, Any] = async_redact_data(payload, TO_REDACT)
+    return redacted

@@ -5,13 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_STATE_CHANGED, STATE_HOME
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from . import GroupexaConfigEntry
 from .const import (
     CONF_COLOR,
     CONF_GUEST,
@@ -28,14 +28,16 @@ from .const import (
 from .lovelace_sync import LovelaceSync, entry_settings
 from .notifications import async_send_group_notification
 
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: GroupexaConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Ajoute le capteur du groupe."""
-    async_add_entities([GroupexaGroupSensor(hass.data[DOMAIN], entry)])
+    async_add_entities([GroupexaGroupSensor(entry.runtime_data, entry)])
 
 
 class GroupexaGroupSensor(SensorEntity):
@@ -46,7 +48,7 @@ class GroupexaGroupSensor(SensorEntity):
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_should_poll = False
 
-    def __init__(self, manager: LovelaceSync, entry: ConfigEntry) -> None:
+    def __init__(self, manager: LovelaceSync, entry: GroupexaConfigEntry) -> None:
         """Initialise le capteur."""
         self._manager = manager
         self._entry = entry
@@ -190,7 +192,7 @@ class GroupexaGroupSensor(SensorEntity):
     @property
     def icon(self) -> str:
         """Icône personnalisée du groupe."""
-        return entry_settings(self._entry)[CONF_ICON]
+        return str(entry_settings(self._entry)[CONF_ICON])
 
     @property
     def native_value(self) -> int:

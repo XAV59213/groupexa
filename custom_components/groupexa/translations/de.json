@@ -14,6 +14,20 @@
           "users": "Home-Assistant-Benutzerkonten, die zu dieser Gruppe gehören.",
           "persons": "person.*-Entitäten, die zu dieser Gruppe gehören. Sie werden über ihr user_id-Attribut einem Benutzer zugeordnet."
         }
+      },
+      "reconfigure": {
+        "title": "Gruppe {group} neu konfigurieren",
+        "description": "Benenne diese Gruppe um oder aktualisiere ihre Home-Assistant-Benutzer und -Personen.",
+        "data": {
+          "name": "Gruppenname",
+          "users": "Benutzer",
+          "persons": "Personen"
+        },
+        "data_description": {
+          "name": "Eindeutiger Name der Gruppe.",
+          "users": "Home-Assistant-Benutzerkonten dieser Gruppe.",
+          "persons": "person.*-Entitäten dieser Gruppe."
+        }
       }
     },
     "error": {
@@ -21,7 +35,8 @@
     },
     "abort": {
       "already_configured": "Diese Gruppe existiert bereits. Lösche sie zuerst, um sie neu zu erstellen.",
-      "name_required": "Der Gruppenname ist erforderlich."
+      "name_required": "Der Gruppenname ist erforderlich.",
+      "reconfigure_successful": "Neukonfiguration erfolgreich abgeschlossen."
     }
   },
   "options": {

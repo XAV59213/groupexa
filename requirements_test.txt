@@ -2,3 +2,5 @@
 pytest-homeassistant-custom-component==0.13.375
 # Une version plus récente de habluetooth casse la fixture Bluetooth du plugin de test.
 habluetooth==7.3.0
+pytest-cov>=5.0.0
+mypy>=1.11.0

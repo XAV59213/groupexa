@@ -1,0 +1,32 @@
+{
+  "entity": {
+    "sensor": {
+      "present_members": {
+        "default": "mdi:account-group"
+      }
+    },
+    "binary_sensor": {
+      "group_active": {
+        "default": "mdi:account-clock",
+        "state": {
+          "on": "mdi:account-check",
+          "off": "mdi:account-off"
+        }
+      }
+    }
+  },
+  "services": {
+    "sync": {
+      "service": "mdi:sync"
+    },
+    "add_member": {
+      "service": "mdi:account-plus"
+    },
+    "remove_member": {
+      "service": "mdi:account-minus"
+    },
+    "notify": {
+      "service": "mdi:bell-ring"
+    }
+  }
+}

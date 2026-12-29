@@ -7,8 +7,8 @@ from typing import Any
 try:
     # Home Assistant récent utilise probatio, les versions précédentes voluptuous.
     import probatio as vol
-except ImportError:
-    import voluptuous as vol
+except ImportError:  # pragma: no cover
+    import voluptuous as vol  # type: ignore[no-redef]
 
 from homeassistant.config_entries import (
     ConfigFlow,
@@ -150,6 +150,69 @@ class GroupexaConfigFlow(ConfigFlow, domain=DOMAIN):
             },
         )
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Permet de reconfigurer (renommer / changer les membres) un groupe existant."""
+        entry = self._get_reconfigure_entry()
+        settings = entry_settings(entry)
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            name = str(user_input.get(CONF_NAME, "")).strip()
+            if not name:
+                errors[CONF_NAME] = "name_required"
+            else:
+                norm = normalize_group_name(name)
+                for other in self._async_current_entries():
+                    if other.entry_id != entry.entry_id and (
+                        other.unique_id == norm
+                        or normalize_group_name(other.title) == norm
+                    ):
+                        return self.async_abort(
+                            reason="already_configured",
+                            description_placeholders={"group": name},
+                        )
+                new_options = {
+                    **settings,
+                    CONF_USERS: list(dict.fromkeys(user_input.get(CONF_USERS) or [])),
+                    CONF_PERSONS: list(
+                        dict.fromkeys(user_input.get(CONF_PERSONS) or [])
+                    ),
+                }
+                return self.async_update_reload_and_abort(
+                    entry,
+                    title=name,
+                    unique_id=norm,
+                    data_updates={CONF_NAME: name},
+                    options=new_options,
+                )
+
+        user_options = await self._async_user_options()
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME, default=entry.title): selector.TextSelector(),
+                vol.Optional(
+                    CONF_USERS, default=settings[CONF_USERS]
+                ): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=user_options,
+                        multiple=True,
+                        mode=selector.SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Optional(
+                    CONF_PERSONS, default=settings[CONF_PERSONS]
+                ): _persons_selector(),
+            }
+        )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"group": entry.title},
+        )
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: Any) -> OptionsFlow:
@@ -200,17 +263,18 @@ class GroupexaOptionsFlow(OptionsFlow):
                 )
 
         manager: LovelaceSync | None = self.hass.data.get(DOMAIN)
-        view_options: list[dict[str, str]] = (
-            await manager.async_list_views() if manager else []
-        )
+        view_options: list[selector.SelectOptionDict] = [
+            selector.SelectOptionDict(value=opt["value"], label=opt["label"])
+            for opt in (await manager.async_list_views() if manager else [])
+        ]
         known_views = {opt["value"] for opt in view_options}
         for key in settings[CONF_VIEWS]:
             if key not in known_views:
                 view_options.append(
-                    {
-                        "value": key,
-                        "label": labels["labels.missing_view"].format(view=key),
-                    }
+                    selector.SelectOptionDict(
+                        value=key,
+                        label=labels["labels.missing_view"].format(view=key),
+                    )
                 )
 
         schema = vol.Schema(

@@ -1,0 +1,282 @@
+rules:
+  # Bronze
+  action-setup:
+    status: done
+    comment: |
+      Actions (sync, add_member, remove_member, notify) are registered in async_setup
+      (custom_components/groupexa/__init__.py) and declared in services.yaml.
+  appropriate-polling:
+    status: exempt
+    comment: |
+      Local push integration (iot_class: local_push). State updates are purely event-driven
+      (person/user/schedule/Lovelace listeners); no polling interval is used.
+  brands:
+    status: done
+    comment: |
+      Brand icons (icon.png, icon@2x.png, logo.png, logo@2x.png, dark variants) are
+      shipped in custom_components/groupexa/brand/ (Home Assistant 2026.3+ local brand support).
+  common-modules:
+    status: done
+    comment: |
+      Shared logic is cleanly factored into dedicated modules: const.py, lovelace_sync.py,
+      schedule.py, item_identity.py, user_prefs_sync.py, notifications.py, invite.py,
+      history.py, localization.py, repairs.py, websocket_api.py, diagnostics.py.
+  config-flow-test-coverage:
+    status: done
+    comment: |
+      100% line coverage on custom_components/groupexa/config_flow.py (user flow,
+      reconfigure flow, options flow, validation errors, duplicate detection).
+  config-flow:
+    status: done
+    comment: |
+      Full UI config flow and options flow implemented in config_flow.py with translations
+      in strings.json and translations/{en,fr,de,es,it,nl}.json.
+  dependency-transparency:
+    status: done
+    comment: |
+      Zero third-party PyPI dependencies (requirements: []). Only Home Assistant core APIs
+      and Python standard library are used.
+  docs-actions:
+    status: done
+    comment: |
+      All actions (groupexa.sync, groupexa.add_member, groupexa.remove_member,
+      groupexa.notify) and their parameters are documented in README.md and README.en.md.
+  docs-conditions:
+    status: exempt
+    comment: |
+      Groupexa does not register custom automation conditions; standard state/template
+      conditions on the group sensor and binary_sensor are used directly.
+  docs-high-level-description:
+    status: done
+    comment: |
+      High-level overview of Groupexa and its purpose is provided at the top of
+      README.md and README.en.md.
+  docs-installation-instructions:
+    status: done
+    comment: |
+      HACS and manual installation instructions are documented in README.md and README.en.md.
+  docs-removal-instructions:
+    status: done
+    comment: |
+      Full removal and automatic visibility restoration instructions are documented in
+      README.md and README.en.md.
+  docs-triggers:
+    status: done
+    comment: |
+      Device triggers (member_arrived, member_left, group_became_active,
+      group_became_inactive) are documented in README.md and README.en.md.
+  entity-event-setup:
+    status: done
+    comment: |
+      Entities subscribe to person state changes and dispatcher signals in
+      async_added_to_hass and unsubscribe automatically via async_on_remove.
+  entity-unique-id:
+    status: done
+    comment: |
+      Every entity sets a deterministic _attr_unique_id derived from entry.entry_id
+      ({entry_id}_present_members and {entry_id}_active).
+  has-entity-name:
+    status: done
+    comment: |
+      Every entity sets _attr_has_entity_name = True and provides a translation_key.
+  runtime-data:
+    status: done
+    comment: |
+      Typed ConfigEntry alias (type GroupexaConfigEntry = ConfigEntry[LovelaceSync])
+      with entry.runtime_data set in async_setup_entry and consumed in sensor.py,
+      binary_sensor.py, and diagnostics.py.
+  test-before-configure:
+    status: done
+    comment: |
+      Config flow validates non-empty name, prevents case-insensitive duplicate group names,
+      and loads valid Home Assistant users before creating or reconfiguring an entry.
+  test-before-setup:
+    status: done
+    comment: |
+      No external network/device connection is required; async_setup_entry initializes
+      local storage/state and triggers Lovelace synchronization cleanly.
+  unique-config-entry:
+    status: done
+    comment: |
+      Each group entry enforces unique normalized group names via async_set_unique_id
+      and _abort_if_unique_id_configured in config_flow.py.
+
+  # Silver
+  action-exceptions:
+    status: done
+    comment: |
+      All service actions raise translated ServiceValidationError (invalid input,
+      unknown group/user/member) or HomeAssistantError (storage/target errors).
+  config-entry-unloading:
+    status: done
+    comment: |
+      async_unload_entry unloads platforms, restores Lovelace views/cards/sidebar/default
+      panel when a group is removed, and cleans up the panel/listeners when the last
+      entry is unloaded.
+  docs-configuration-parameters:
+    status: done
+    comment: |
+      All group options (users, persons, views, cards/sections, sidebar, default panel,
+      schedule, icon, color, priority) are documented in README.md and README.en.md.
+  docs-installation-parameters:
+    status: done
+    comment: |
+      Initial setup parameters (group name, users, persons) are documented in
+      README.md and README.en.md.
+  entity-unavailable:
+    status: exempt
+    comment: |
+      Local helper integration driven entirely by internal Home Assistant state
+      (config entries and person states); there is no external device or cloud
+      service that can become unreachable.
+  integration-owner:
+    status: done
+    comment: |
+      Active codeowner @XAV59213 declared in manifest.json.
+  log-when-unavailable:
+    status: exempt
+    comment: |
+      No external device or remote endpoint; local storage/YAML warnings are logged
+      appropriately without repeated polling spam.
+  parallel-updates:
+    status: done
+    comment: |
+      PARALLEL_UPDATES = 0 is declared on both sensor.py and binary_sensor.py, and
+      LovelaceSync serializes all storage mutations with an asyncio.Lock.
+  reauthentication-flow:
+    status: exempt
+    comment: |
+      No external account or API credentials are used; Groupexa operates purely
+      within Home Assistant.
+  test-coverage:
+    status: done
+    comment: |
+      Automated pytest suite enforces >= 95% line coverage across
+      custom_components/groupexa in CI (pytest-cov --cov-fail-under=95).
+
+  # Gold
+  devices:
+    status: done
+    comment: |
+      Each group config entry exposes a DeviceInfo entry with identifiers, name,
+      manufacturer, model, sw_version, and DeviceEntryType.SERVICE.
+  diagnostics:
+    status: done
+    comment: |
+      diagnostics.py implements async_get_config_entry_diagnostics with sensitive
+      user/person identifiers redacted via async_redact_data.
+  discovery:
+    status: exempt
+    comment: |
+      Groupexa is a logical Home Assistant helper integration with no discoverable
+      network, USB, or Bluetooth hardware.
+  discovery-update-info:
+    status: exempt
+    comment: |
+      No discovery mechanism is applicable (logical helper integration).
+  docs-data-update:
+    status: done
+    comment: |
+      Event-driven local push update behavior (person states, schedules, Lovelace
+      sync triggers) is documented in README.md and README.en.md.
+  docs-examples:
+    status: done
+    comment: |
+      Automation examples (device triggers, groupexa.notify, groupexa.add_member,
+      Lovelace card) are documented in README.md and README.en.md.
+  docs-known-limitations:
+    status: done
+    comment: |
+      Known limitations (UI visibility is not API-level security, storage-mode
+      dashboards only, admins always keep full access) are prominently documented.
+  docs-supported-devices:
+    status: exempt
+    comment: |
+      Software-only Home Assistant helper integration; applies to any Home Assistant
+      instance with storage-mode Lovelace dashboards.
+  docs-supported-functions:
+    status: done
+    comment: |
+      All supported features (group management, view/card/section visibility,
+      sidebar & default panel, schedules, temporary invites, sensors, binary sensors,
+      device triggers, notifications, audit, import/export, repairs, Lovelace card)
+      are documented in README.md and README.en.md.
+  docs-troubleshooting:
+    status: done
+    comment: |
+      Troubleshooting section (YAML dashboards, admin visibility, missing views,
+      repairs, diagnostics) is documented in README.md and README.en.md.
+  docs-use-cases:
+    status: done
+    comment: |
+      Real-world use cases (Family, Gardener, Cleaner, Guests, Kids) are documented
+      in README.md and README.en.md.
+  dynamic-devices:
+    status: done
+    comment: |
+      Each group config entry dynamically creates its service device on setup and
+      removes it cleanly when the group entry is deleted.
+  entity-category:
+    status: exempt
+    comment: |
+      Both entities (present members sensor and active group binary sensor) are
+      primary user-facing entities rather than diagnostic or configuration entities.
+  entity-device-class:
+    status: done
+    comment: |
+      GroupexaGroupActiveBinarySensor declares BinarySensorDeviceClass.RUNNING;
+      the member count sensor has no applicable standard SensorDeviceClass.
+  entity-disabled-by-default:
+    status: exempt
+    comment: |
+      Only two concise, high-value entities are created per group (present members
+      count and group active status); neither is noisy or secondary.
+  entity-translations:
+    status: done
+    comment: |
+      All entities use translation_key with translations in strings.json and
+      translations/{en,fr,de,es,it,nl}.json.
+  exception-translations:
+    status: done
+    comment: |
+      All HomeAssistantError and ServiceValidationError exceptions use
+      translation_domain=DOMAIN and translation_key backed by strings.json and
+      all 6 translation files.
+  icon-translations:
+    status: done
+    comment: |
+      custom_components/groupexa/icons.json provides entity and service icon
+      translations (including state-specific icons for binary_sensor.group_active).
+  reconfiguration-flow:
+    status: done
+    comment: |
+      async_step_reconfigure in config_flow.py allows renaming a group and updating
+      its users/persons directly from the integration UI with duplicate validation.
+  repair-issues:
+    status: done
+    comment: |
+      repairs.py creates actionable repair issues with fix flows for missing views,
+      missing items, and YAML dashboards, and cleans them up automatically when
+      resolved.
+  stale-devices:
+    status: done
+    comment: |
+      async_remove_config_entry_device in __init__.py allows removing any stale
+      device while protecting the active group device.
+
+  # Platinum
+  async-dependency:
+    status: done
+    comment: |
+      No third-party dependencies; all I/O and Home Assistant interactions are fully
+      asynchronous (no blocking calls on the event loop).
+  inject-websession:
+    status: exempt
+    comment: |
+      Groupexa makes no outbound HTTP requests and therefore does not use an aiohttp
+      ClientSession.
+  strict-typing:
+    status: done
+    comment: |
+      Full strict typing verified in CI with mypy --strict (pyproject.toml) and
+      PEP 561 py.typed marker in custom_components/groupexa/py.typed.

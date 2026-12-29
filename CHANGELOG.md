@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0
+
+- **Conformité Integration Quality Scale — Platinum (auto-évaluation)** : ajout de `custom_components/groupexa/quality_scale.yaml` couvrant les 54 règles officielles (Bronze, Silver, Gold, Platinum).
+- **Typage strict (`strict-typing`)** : `mypy --strict custom_components/groupexa` à 0 erreur en CI (`pyproject.toml`), marqueur PEP 561 `py.typed`, `type GroupexaConfigEntry = ConfigEntry[LovelaceSync]` avec `entry.runtime_data` typé dans `__init__.py`, `sensor.py`, `binary_sensor.py` et `diagnostics.py`.
+- **Flux de reconfiguration (`reconfiguration-flow`)** : `async_step_reconfigure` dans `config_flow.py` (traduit dans les 6 langues) permettant de renommer un groupe ou modifier ses membres directement depuis l'interface Home Assistant, avec détection de doublons.
+- **Traductions d'icônes & classe d'appareil** : ajout de `icons.json` pour les entités (états `on`/`off` de `binary_sensor.group_active`, `sensor.present_members`) et les 4 services ; `BinarySensorDeviceClass.RUNNING` sur `GroupexaGroupActiveBinarySensor` ; `PARALLEL_UPDATES = 0` sur `sensor.py` et `binary_sensor.py`.
+- **Nettoyage des appareils obsolètes (`stale-devices`)** : ajout de `async_remove_config_entry_device` protégeant l'appareil actif du groupe et autorisant la suppression de tout appareil obsolète.
+- **Couverture de tests ≥ 95 % en CI** : ajout de `tests/test_v070_quality_scale.py` (82 tests, **95,11 %** de couverture globale, **100 %** sur `config_flow.py`) et enforcement `--cov-fail-under=95` + `mypy` dans `.github/workflows/tests.yml`.
+- **Documentation** : sections *Qualité*, *Mise à jour des données*, *Dépannage* et *Suppression* complétées dans `README.md` et `README.en.md`.
+
 ## 0.6.0
 
 - **Styles de carte au choix** : option `style` sur `custom:groupexa-card` (`classic` par défaut, `glass` verre dépoli avec `backdrop-filter` et repli `@supports not`, `minimal` épuré), alignés sur les variables de thème Home Assistant (`--ha-card-border-radius`, `--ha-card-box-shadow`, `--ha-card-background`, etc.), compatibles avec les 4 modes (`card`, `badges`, `timeline`, `zones`) et sélectionnables dans l'éditeur visuel.

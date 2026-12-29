@@ -7,6 +7,7 @@ import hashlib
 import inspect
 import logging
 from pathlib import Path
+from typing import Any
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
@@ -76,8 +77,8 @@ async def async_register_card_resource(hass: HomeAssistant) -> str | None:
         return None
 
     await _ensure_static_path(hass)
-    if hass.data.get(DATA_CARD_REGISTERED):
-        return hass.data[DATA_CARD_REGISTERED]
+    if existing_reg := hass.data.get(DATA_CARD_REGISTERED):
+        return str(existing_reg)
 
     ver = await _asset_version(hass, CARD_FILENAME)
     base_url = f"{STATIC_URL_BASE}/{CARD_FILENAME}"
@@ -134,7 +135,7 @@ async def async_register_panel(hass: HomeAssistant) -> bool:
 
         await _ensure_static_path(hass)
         ver = await _asset_version(hass, PANEL_FILENAME)
-        extra = {}
+        extra: dict[str, Any] = {}
         if (
             "handle_safe_area"
             in inspect.signature(panel_custom.async_register_panel).parameters
@@ -142,7 +143,6 @@ async def async_register_panel(hass: HomeAssistant) -> bool:
             extra["handle_safe_area"] = True
         await panel_custom.async_register_panel(
             hass,
-            **extra,
             webcomponent_name=PANEL_COMPONENT_NAME,
             frontend_url_path=PANEL_URL_PATH,
             sidebar_title=PANEL_TITLE,
@@ -151,6 +151,7 @@ async def async_register_panel(hass: HomeAssistant) -> bool:
             require_admin=True,
             embed_iframe=False,
             config={"version": ver},
+            **extra,
         )
         hass.data[DATA_PANEL_REGISTERED] = True
         return True

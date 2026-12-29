@@ -1182,13 +1182,13 @@ class LovelaceSync:
         all_dashboards = sorted(set(views_by_dash) | set(items_by_dash))
 
         for dashboard_path in all_dashboards:
-            dashboard = self._get_dashboard(dashboard_path)
-            if dashboard is None:
+            dash_obj = self._get_dashboard(dashboard_path)
+            if dash_obj is None:
                 result["skipped"].append(
                     {"dashboard": dashboard_path, "reason": "dashboard_introuvable"}
                 )
                 continue
-            if not self._is_storage(dashboard):
+            if not self._is_storage(dash_obj):
                 result["skipped"].append(
                     {"dashboard": dashboard_path, "reason": "mode_yaml"}
                 )
@@ -1199,7 +1199,7 @@ class LovelaceSync:
                 )
                 continue
             try:
-                config = await dashboard.async_load(False)
+                config = await dash_obj.async_load(False)
             except ConfigNotFound:
                 result["skipped"].append(
                     {"dashboard": dashboard_path, "reason": "config_absente"}
@@ -1230,8 +1230,8 @@ class LovelaceSync:
                         }
                     )
                     continue
-                _, view = found
-                current = view.get("visible", _MISSING)
+                _, view_obj = found
+                current = view_obj.get("visible", _MISSING)
 
                 if key in desired:
                     if key not in originals:
@@ -1247,7 +1247,7 @@ class LovelaceSync:
                     if current is not _MISSING and current == target:
                         result["unchanged"].append(key)
                         continue
-                    view["visible"] = target
+                    view_obj["visible"] = target
                     changed = True
                     result["updated"].append(key)
                 elif key in originals:
@@ -1256,11 +1256,11 @@ class LovelaceSync:
                     if original.get("present"):
                         if current is not _MISSING and current == original.get("value"):
                             continue
-                        view["visible"] = deepcopy(original.get("value"))
+                        view_obj["visible"] = deepcopy(original.get("value"))
                     else:
                         if current is _MISSING:
                             continue
-                        view.pop("visible", None)
+                        view_obj.pop("visible", None)
                     changed = True
                     result["restored"].append(key)
 
@@ -1382,7 +1382,7 @@ class LovelaceSync:
                 backup = await self._async_backup(dashboard_path, config)
                 result["backups"].append(backup)
                 try:
-                    await dashboard.async_save(new_config)
+                    await dash_obj.async_save(new_config)
                 except (HomeAssistantError, OSError) as err:
                     raise HomeAssistantError(
                         translation_domain=DOMAIN,

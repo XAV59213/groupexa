@@ -14,6 +14,20 @@
           "users": "Home Assistant user accounts that belong to the group.",
           "persons": "person.* entities that belong to the group. They are mapped to a user through their user_id attribute."
         }
+      },
+      "reconfigure": {
+        "title": "Reconfigure group {group}",
+        "description": "Rename this group or update its Home Assistant users and persons.",
+        "data": {
+          "name": "Group name",
+          "users": "Users",
+          "persons": "Persons"
+        },
+        "data_description": {
+          "name": "Unique name of the group.",
+          "users": "Home Assistant user accounts that belong to the group.",
+          "persons": "person.* entities that belong to the group."
+        }
       }
     },
     "error": {
@@ -21,7 +35,8 @@
     },
     "abort": {
       "already_configured": "This group already exists. Delete it first to recreate it.",
-      "name_required": "The group name is required."
+      "name_required": "The group name is required.",
+      "reconfigure_successful": "Reconfiguration was successful."
     }
   },
   "options": {

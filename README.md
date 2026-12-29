@@ -279,6 +279,30 @@ data:
   <img src="docs/images/panel-tour-v060.png" alt="Visite guidée Groupexa 0.6.0 dans le panneau latéral" width="100%">
 </p>
 
+
+## 🏆 Qualité (Integration Quality Scale)
+
+[![Quality Scale : Platinum (auto-évaluation)](https://img.shields.io/badge/Quality%20Scale-Platinum%20(auto--%C3%A9valuation)-e5e4e2?logo=home-assistant&logoColor=white)](custom_components/groupexa/quality_scale.yaml)
+
+Groupexa suit les exigences **Bronze → Silver → Gold → Platinum** de l'[Integration Quality Scale Home Assistant](https://developers.home-assistant.io/docs/core/integration-quality-scale/), détaillées règle par règle dans [`custom_components/groupexa/quality_scale.yaml`](custom_components/groupexa/quality_scale.yaml) :
+
+- **Typage strict** : `mypy --strict custom_components/groupexa` à 0 erreur en CI + marqueur PEP 561 `py.typed` + `ConfigEntry[LovelaceSync]` (`runtime_data` typé).
+- **Couverture de tests** : **≥ 95 %** de couverture globale vérifiée en CI (`pytest-cov --cov-fail-under=95`) et **100 %** sur `config_flow.py`.
+- **Expérience HA native** : flux de reconfiguration (`reconfiguration-flow`), traductions d'icônes (`icons.json`), traductions d'exceptions, diagnostics anonymisés, réparations guidées (`repairs.py`), `PARALLEL_UPDATES = 0`, gestion des appareils obsolètes (`stale-devices`), 0 dépendance externe.
+
+> ℹ️ **Note honnête** : le niveau officiel *Integration Quality Scale* n'est attribué par l'équipe Home Assistant qu'aux intégrations **Core**. Ce badge reflète une **auto-évaluation transparente et vérifiée en CI** de Groupexa en tant qu'intégration personnalisée HACS.
+
+## 🔄 Mise à jour des données & dépannage
+
+- **Mise à jour des données (`local_push`)** : Groupexa n'effectue aucun *polling* périodique. Les capteurs et la visibilité Lovelace réagissent instantanément aux événements locaux (changement d'état d'une entité `person.*`, modification d'un groupe, passage d'un créneau horaire ou expiration d'un invité).
+- **Dépannage** :
+  - *Une vue ou carte ne change pas* : vérifiez que le tableau de bord est en mode **Stockage (UI)** et non en mode YAML, puis lancez `groupexa.sync`. Les problèmes de vues/cartes introuvables ou de tableaux de bord YAML remontent automatiquement dans **Paramètres → Système → Réparations**.
+  - *Un administrateur voit toujours tout* : c'est volontaire — Home Assistant et Groupexa laissent toujours aux administrateurs l'accès complet aux vues et à la barre latérale.
+  - *Partager un diagnostic* : utilisez **Paramètres → Appareils et services → Groupexa → ⋮ → Télécharger les diagnostics** (les identifiants personnels sont automatiquement anonymisés).
+- **Suppression / Désinstallation** :
+  - Supprimer un groupe (depuis le panneau Groupexa ou **Paramètres → Appareils et services → Groupexa**) restaure automatiquement la visibilité d'origine des vues, cartes, sections, barre latérale et tableau de bord par défaut qui ne sont plus gérés par aucun autre groupe.
+  - Pour désinstaller complètement : supprimez tous les groupes, supprimez le dépôt dans **HACS**, puis redémarrez Home Assistant.
+
 ## 🧪 Développement
 
 Les tests vérifient notamment que `translations/fr.json` et `translations/en.json` contiennent exactement les mêmes clés que `strings.json`, ainsi que la parité FR/EN de `frontend/translations.json`.
@@ -286,7 +310,8 @@ Les tests vérifient notamment que `translations/fr.json` et `translations/en.js
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements_test.txt
-pytest -q
+mypy custom_components/groupexa
+pytest --cov=custom_components/groupexa --cov-fail-under=95 -q
 ```
 
 ## 📄 Licence

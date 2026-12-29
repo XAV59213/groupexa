@@ -240,7 +240,7 @@ class InviteManager:
                 group_ids=[GROUP_ID_USER],
                 local_only=bool(rec.get("local_only", True)),
             )
-            await provider.async_add_auth(clean_user, password)
+            await provider.async_add_auth(clean_user, password)  # type: ignore[attr-defined]
             creds = await provider.async_get_or_create_credentials(
                 {"username": clean_user}
             )
