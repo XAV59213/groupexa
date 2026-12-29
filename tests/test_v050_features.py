@@ -346,7 +346,7 @@ async def test_ws_bulk_apply_move_member_and_history(
         r_h = await client.receive_json()
         assert r_h["success"] is True
         assert r_h["result"]["range"] == rng
-        assert len(r_h["result"]["series"]) == 2
+        assert len(r_h["result"]["series"]) == 3  # + groupe Administrateurs
 
 
 def test_frontend_v050_card_modes_and_templates() -> None:

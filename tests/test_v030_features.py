@@ -505,5 +505,8 @@ async def test_schedule_binary_sensor_and_visibility_union(
     # Déchargement propre : zéro fuite de minuteurs
     assert await hass.config_entries.async_unload(entry_jardinier.entry_id)
     assert await hass.config_entries.async_unload(entry_permanents.entry_id)
+    for auto in hass.config_entries.async_entries("groupexa"):
+        if auto.data.get("admin_group"):
+            assert await hass.config_entries.async_unload(auto.entry_id)
     await hass.async_block_till_done()
     assert manager._unsub_schedule is None

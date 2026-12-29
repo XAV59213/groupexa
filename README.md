@@ -69,7 +69,7 @@ Seuls les **administrateurs** Home Assistant peuvent gérer les groupes (créer,
 3. Ajoutez `https://github.com/XAV59213/groupexa` avec la catégorie **Intégration**.
 4. Installez **Groupexa**, puis redémarrez Home Assistant.
 
-Installation manuelle : copiez le dossier `custom_components/groupexa` dans le dossier `custom_components` de votre configuration, puis redémarrez.
+Installation manuelle : copiez le dossier `custom_components/groupexa` dans le dossier `custom_components` de votre configuration, puis redémarrez. Vous pouvez aussi télécharger `groupexa.zip` depuis la [dernière release](https://github.com/XAV59213/groupexa/releases/latest) et extraire son contenu dans `custom_components/groupexa`.
 
 ## 🧭 Panneau latéral « Groupexa » (menu de gauche)
 
@@ -86,10 +86,20 @@ Le panneau n'est enregistré qu'une seule fois même avec plusieurs groupes, et 
 
 1. **Paramètres → Appareils et services → Ajouter une intégration → Groupexa**.
 2. Donnez un nom au groupe (ex. *Famille*) et choisissez ses membres : utilisateurs et/ou personnes.
-3. Répétez pour chaque groupe.
+3. Pour ajouter d'autres groupes, utilisez le bouton **Ajouter un groupe** de la page de l'intégration ou le panneau Groupexa.
 4. Dans la page de l'intégration, ouvrez **Configurer** sur un groupe pour modifier ses membres et cocher les **vues liées** (format *tableau de bord › vue*).
 
 Dès qu'un groupe est lié à une vue, la visibilité de cette vue devient la liste des utilisateurs membres des groupes liés. Une personne sans utilisateur associé (pas d'attribut `user_id`) ne peut pas être ajoutée à la visibilité d'une vue, mais compte dans le capteur de présence.
+
+### Groupe automatique « Administrateurs »
+
+Dès la création du premier groupe, et au démarrage d'une installation existante si ce groupe manque, Groupexa crée un unique groupe **Administrateurs** (Admins, Administratoren, Administradores, Amministratori ou Beheerders selon la langue de Home Assistant). C'est la seule exception à la règle selon laquelle Groupexa ne crée aucun groupe sans confirmation.
+
+Ce groupe contient automatiquement **tous les utilisateurs administrateurs actifs, hors utilisateurs système**. Il se met à jour quand un utilisateur est ajouté, modifié ou supprimé, ainsi qu'à chaque synchronisation. Ses membres sont affichés en lecture seule avec la mention **« Géré automatiquement : tous les administrateurs »**. Il ne peut être ni supprimé ni renommé depuis le panneau Groupexa. Si vous le supprimez depuis les réglages natifs de Home Assistant alors qu'il reste d'autres groupes, il est recréé ; s'il est renommé depuis ces réglages, son nom d'origine est rétabli.
+
+Il possède son propre capteur de présence, sa couleur et l'icône `mdi:shield-account`. Vous pouvez le lier à des vues, cartes, sections et éléments du menu comme n'importe quel autre groupe. Rappel : les administrateurs voient déjà tout.
+
+Si un groupe existant porte déjà ce nom, il est conservé avec tous ses membres et ses associations et renommé, par exemple, **Administrateurs (2)**.
 
 ### Capteur
 
@@ -247,7 +257,7 @@ data:
 
 - **Onglet Accueil** : tuiles par groupe (couleur, icône, présents/total + avatars, horaires / prochaine bascule, expiration invité, nombre d'alertes Réparations) et courbe SVG maison des présences sur **24 h / 7 j** (via recorder, repli gracieux si absent).
 - **Glisser-déposer, recherche & filtres** : glissez un membre d'un groupe à l'autre (souris + tactile via Pointer Events) ou utilisez le menu accessible « Déplacer vers… », avec recherche globale et filtres (*Tous / Gérés / Non gérés*).
-- **Assistant avec 12 modèles (propositions uniquement)** : *Famille, Amis, Voisin, Docteur, Femme de ménage, Infirmière, Jardinier, Invité*, plus *Tablettes, Voiture, Comptes techniques (MQTT…)* et *Créer un groupe personnalisé*. Détecte les comptes existants correspondants et les propose pré-cochés — rien n'est jamais créé automatiquement sans validation.
+- **Assistant avec 12 modèles (propositions uniquement)** : *Famille, Amis, Voisin, Docteur, Femme de ménage, Infirmière, Jardinier, Invité*, plus *Tablettes, Voiture, Comptes techniques (MQTT…)* et *Créer un groupe personnalisé*. Détecte les comptes existants correspondants et les propose pré-cochés — l'assistant ne crée jamais rien automatiquement sans validation (seul le groupe Administrateurs est créé automatiquement).
 - **Tableau de bord par défaut par groupe & priorité** : définit côté serveur `core.default_panel` pour les membres non administrateurs (priorité configurable, sauvegarde/restauration, administrateurs jamais touchés). *Limite Home Assistant 2026 : le thème (`selectedTheme`) est stocké uniquement dans le `localStorage` de chaque navigateur et non côté serveur par utilisateur — Groupexa ne peut donc pas imposer de thème par groupe.*
 - **Carte Lovelace `timeline` et `zones`** : frise du jour des arrivées/départs (via l'API standard `history/period`, accessible aux non-administrateurs sans WS admin) et regroupement par zone actuelle (`person.*` / `zone.*`).
 - **Règles groupées & liens d'invitation sécurisés** : modification multi-groupes avec aperçu et confirmation ; liens d'invitation à usage unique (admin uniquement, jeton 256 bits stocké haché SHA-256, expiration courte défaut 48 h, révocation immédiate, vue HTTP rate-limitée HTTP 429, compte créé strictement non administrateur `system-users`, désactivé ou supprimé à l'expiration du groupe invité, zéro fuite du jeton dans les logs).
@@ -301,7 +311,7 @@ Groupexa suit les exigences **Bronze → Silver → Gold → Platinum** de l'[In
   - *Partager un diagnostic* : utilisez **Paramètres → Appareils et services → Groupexa → ⋮ → Télécharger les diagnostics** (les identifiants personnels sont automatiquement anonymisés).
 - **Suppression / Désinstallation** :
   - Supprimer un groupe (depuis le panneau Groupexa ou **Paramètres → Appareils et services → Groupexa**) restaure automatiquement la visibilité d'origine des vues, cartes, sections, barre latérale et tableau de bord par défaut qui ne sont plus gérés par aucun autre groupe.
-  - Pour désinstaller complètement : supprimez tous les groupes, supprimez le dépôt dans **HACS**, puis redémarrez Home Assistant.
+  - Pour désinstaller complètement : supprimez d'abord tous les groupes manuels, puis supprimez le groupe **Administrateurs** en dernier depuis **Paramètres → Appareils et services → Groupexa**. Supprimez ensuite le dépôt dans **HACS**, puis redémarrez Home Assistant.
 
 ## 🧪 Développement
 
@@ -313,6 +323,8 @@ pip install -r requirements_test.txt
 mypy custom_components/groupexa
 pytest --cov=custom_components/groupexa --cov-fail-under=95 -q
 ```
+
+Pour construire localement l'archive HACS : `python scripts/build_release.py --tag v0.7.1`. Le workflow `.github/workflows/release.yml` vérifie la version et joint `groupexa.zip` à chaque release publiée.
 
 ## 📄 Licence
 

@@ -69,7 +69,7 @@ Only Home Assistant **administrators** can manage groups (create, edit, delete, 
 3. Add `https://github.com/XAV59213/groupexa` with the **Integration** category.
 4. Install **Groupexa**, then restart Home Assistant.
 
-Manual installation: copy the `custom_components/groupexa` folder into the `custom_components` folder of your configuration, then restart.
+Manual installation: copy the `custom_components/groupexa` folder into the `custom_components` folder of your configuration, then restart. You can also download `groupexa.zip` from the [latest release](https://github.com/XAV59213/groupexa/releases/latest) and extract its contents into `custom_components/groupexa`.
 
 ## 🧭 "Groupexa" sidebar panel (left menu)
 
@@ -86,10 +86,20 @@ The panel is registered only once even with multiple groups, and is cleanly remo
 
 1. **Settings → Devices & services → Add integration → Groupexa**.
 2. Give the group a name (e.g. *Family*) and choose its members: users and/or persons.
-3. Repeat for each group.
+3. To add more groups, use the **Add group** button on the integration page or the Groupexa panel.
 4. On the integration page, open **Configure** on a group to change its members and select the **linked views** (format *dashboard › view*).
 
 As soon as a group is linked to a view, that view's visibility becomes the list of users belonging to the linked groups. A person without an associated user (no `user_id` attribute) cannot be added to a view's visibility, but is still counted by the presence sensor.
+
+### Automatic "Admins" group
+
+When you create the first group, and on startup of an existing installation if this group is missing, Groupexa creates a single **Admins** group (Administrateurs, Administratoren, Administradores, Amministratori or Beheerders depending on the Home Assistant language). This is the only exception to the rule that Groupexa never creates a group without confirmation.
+
+This group automatically contains **all active administrator users, excluding system users**. It updates when a user is added, changed or removed, and on every synchronization. Its members are displayed as read-only with the note **"Managed automatically: all administrators"**. It cannot be deleted or renamed from the Groupexa panel. If you delete it from Home Assistant's native settings while other groups remain, it is recreated; if you rename it there, its original name is restored.
+
+It has its own presence sensor, its own color and the `mdi:shield-account` icon. You can link it to views, cards, sections and sidebar items like any other group. Note: administrators already see everything.
+
+If an existing group already has this name, it is kept with all its members and links and renamed, for example, **Admins (2)**.
 
 ### Sensor
 
@@ -247,7 +257,7 @@ data:
 
 - **Home tab**: per-group tiles (color, icon, present/total + avatars, schedules / next switch, guest expiry, Repairs alerts) and a built-in **24 h / 7 d** SVG presence chart (via recorder, graceful fallback when unavailable).
 - **Drag-and-drop, search & filters**: drag a member between groups (mouse + touch via Pointer Events) or use the accessible "Move to…" menu, with global search and *All / Managed / Unmanaged* filters.
-- **12-template wizard (proposals only)**: *Family, Friends, Neighbor, Doctor, Cleaner, Nurse, Gardener, Guest*, plus *Tablets, Car, Technical accounts (MQTT…)* and *Create a custom group*. Detects matching HA accounts and pre-checks them as suggestions — nothing is ever created automatically without explicit confirmation.
+- **12-template wizard (proposals only)**: *Family, Friends, Neighbor, Doctor, Cleaner, Nurse, Gardener, Guest*, plus *Tablets, Car, Technical accounts (MQTT…)* and *Create a custom group*. Detects matching HA accounts and pre-checks them as suggestions — the wizard never creates anything automatically without explicit confirmation (only the Admins group is created automatically).
 - **Per-group default dashboard & priority**: sets server-side `core.default_panel` for non-admin members (configurable priority, backup/restore, administrators never modified). *Home Assistant 2026 limit: the theme (`selectedTheme`) is stored only in each browser's `localStorage`, not server-side per user — Groupexa therefore cannot enforce a per-group theme.*
 - **Lovelace card `timeline` and `zones` modes**: day arrival/departure timeline (using standard non-admin `history/period` API) and current zone grouping (`person.*` / `zone.*`).
 - **Bulk rules & secure invite links**: multi-group rule updates with preview & confirmation; single-use guest invite links (admin-only generation, 256-bit token stored SHA-256 hashed, short TTL default 48 h, immediate revocation, HTTP 429 rate-limiting, strictly non-admin `system-users` account creation, disabled or deleted when the guest group expires, zero token leaks in logs).
@@ -301,7 +311,7 @@ Groupexa follows the **Bronze → Silver → Gold → Platinum** rules of the [H
   - *Sharing diagnostics*: go to **Settings → Devices & services → Groupexa → ⋮ → Download diagnostics** (personal identifiers are automatically redacted).
 - **Removal / Uninstall**:
   - Deleting a group (from the Groupexa panel or **Settings → Devices & services → Groupexa**) automatically restores the original visibility of views, cards, sections, sidebar panels, and default dashboard no longer managed by any remaining group.
-  - To uninstall completely: delete all groups, remove the repository from **HACS**, and restart Home Assistant.
+  - To uninstall completely: first delete all manual groups, then delete the **Admins** group last from **Settings → Devices & services → Groupexa**. Then remove the repository from **HACS** and restart Home Assistant.
 
 ## 🧪 Development
 
@@ -313,6 +323,8 @@ pip install -r requirements_test.txt
 mypy custom_components/groupexa
 pytest --cov=custom_components/groupexa --cov-fail-under=95 -q
 ```
+
+To build the HACS archive locally: `python scripts/build_release.py --tag v0.7.1`. The `.github/workflows/release.yml` workflow checks the version and attaches `groupexa.zip` to every published release.
 
 ## 📄 License
 

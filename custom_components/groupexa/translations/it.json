@@ -1,5 +1,8 @@
 {
   "config": {
+    "initiate_flow": {
+      "user": "Aggiungi gruppo"
+    },
     "step": {
       "user": {
         "title": "Nuovo gruppo di persone",
@@ -36,7 +39,8 @@
     "abort": {
       "already_configured": "Questo gruppo esiste già. Eliminalo prima di ricrearlo.",
       "name_required": "Il nome del gruppo è obbligatorio.",
-      "reconfigure_successful": "Riconfigurazione completata con successo."
+      "reconfigure_successful": "Riconfigurazione completata con successo.",
+      "admin_group_managed": "Gestito automaticamente: tutti gli amministratori. Membri: {members}. Questo gruppo non può essere rinominato. Usa Configura per modificare le viste collegate."
     }
   },
   "options": {
@@ -55,6 +59,20 @@
           "views": "Viste dei dashboard in modalità storage. Formato: dashboard > vista.",
           "users": "Account utente Home Assistant che appartengono al gruppo.",
           "persons": "Entità person.* che appartengono al gruppo. Sono collegate a un utente tramite il loro attributo user_id.",
+          "icon": "Icona MDI mostrata nel pannello, nel sensore e nella scheda Lovelace.",
+          "color": "Colore esadecimale (es. #03a9f4) usato nel pannello e nella scheda Lovelace."
+        }
+      },
+      "admins": {
+        "title": "Gruppo {group}",
+        "description": "Gestito automaticamente: tutti gli amministratori. Membri: {members}. Puoi comunque collegare viste e modificare l’aspetto di questo gruppo.",
+        "data": {
+          "views": "Viste collegate",
+          "icon": "Icona del gruppo",
+          "color": "Colore del gruppo"
+        },
+        "data_description": {
+          "views": "Viste dei dashboard in modalità storage. Formato: dashboard > vista.",
           "icon": "Icona MDI mostrata nel pannello, nel sensore e nella scheda Lovelace.",
           "color": "Colore esadecimale (es. #03a9f4) usato nel pannello e nella scheda Lovelace."
         }
@@ -206,6 +224,15 @@
     },
     "user_not_found": {
       "message": "Utente {user} non trovato."
+    },
+    "admin_group_members": {
+      "message": "I membri del gruppo Amministratori sono gestiti automaticamente e non possono essere modificati manualmente."
+    },
+    "admin_group_rename": {
+      "message": "Il gruppo Amministratori non può essere rinominato."
+    },
+    "admin_group_delete": {
+      "message": "Il gruppo Amministratori è gestito automaticamente da Groupexa e non può essere eliminato."
     }
   },
   "selector": {
@@ -213,7 +240,8 @@
       "options": {
         "default_dashboard": "Dashboard predefinito",
         "missing_view": "{view} (vista non trovata)",
-        "unknown_user": "{user} (utente non trovato)"
+        "unknown_user": "{user} (utente non trovato)",
+        "no_admins": "Nessun amministratore"
       }
     },
     "skip_reason": {

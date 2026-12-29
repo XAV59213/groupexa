@@ -271,7 +271,11 @@
     "tour_4_title": "Aperçu « en tant que »",
     "tour_4_body": "Simulez en lecture seule ce qu'un utilisateur précis voit réellement selon Groupexa. Les administrateurs voient toujours tout.",
     "tour_5_title": "Sauvegardes & Journal",
-    "tour_5_body": "Chaque écriture est précédée d'une sauvegarde restaurable en un clic, et toutes les actions sont tracées dans le journal d'audit."
+    "tour_5_body": "Chaque écriture est précédée d'une sauvegarde restaurable en un clic, et toutes les actions sont tracées dans le journal d'audit.",
+    "admin_group_managed": "Géré automatiquement : tous les administrateurs",
+    "admin_group_hint": "Ce groupe ne peut être ni renommé ni supprimé. Les administrateurs voient déjà tout.",
+    "admin_group_delete": "Le groupe Administrateurs est géré automatiquement par Groupexa et ne peut pas être supprimé.",
+    "admin_group_rename": "Le groupe Administrateurs ne peut pas être renommé."
   },
   "en": {
     "title": "Groupexa",
@@ -545,7 +549,11 @@
     "tour_4_title": "Preview 'as' a user",
     "tour_4_body": "Preview in read-only mode what a specific user actually sees according to Groupexa. Administrators always see everything.",
     "tour_5_title": "Backups & Audit log",
-    "tour_5_body": "Every write is preceded by an automatic one-click restorable backup, and every action is recorded in the audit log."
+    "tour_5_body": "Every write is preceded by an automatic one-click restorable backup, and every action is recorded in the audit log.",
+    "admin_group_managed": "Managed automatically: all administrators",
+    "admin_group_hint": "This group cannot be renamed or deleted. Administrators already see everything.",
+    "admin_group_delete": "The Administrators group is managed automatically by Groupexa and cannot be deleted.",
+    "admin_group_rename": "The Administrators group cannot be renamed."
   },
   "de": {
     "title": "Groupexa",
@@ -819,7 +827,11 @@
     "tour_4_title": "Vorschau „als“ Benutzer",
     "tour_4_body": "Simuliere schreibgeschützt, was ein bestimmter Benutzer laut Groupexa sieht. Administratoren sehen immer alles.",
     "tour_5_title": "Sicherungen & Protokoll",
-    "tour_5_body": "Vor jedem Schreibvorgang wird automatisch eine per Klick wiederherstellbare Sicherung angelegt; alle Änderungen stehen im Protokoll."
+    "tour_5_body": "Vor jedem Schreibvorgang wird automatisch eine per Klick wiederherstellbare Sicherung angelegt; alle Änderungen stehen im Protokoll.",
+    "admin_group_managed": "Automatisch verwaltet: alle Administratoren",
+    "admin_group_hint": "Diese Gruppe kann weder umbenannt noch gelöscht werden. Administratoren sehen bereits alles.",
+    "admin_group_delete": "Die Gruppe Administratoren wird automatisch von Groupexa verwaltet und kann nicht gelöscht werden.",
+    "admin_group_rename": "Die Gruppe Administratoren kann nicht umbenannt werden."
   },
   "es": {
     "title": "Groupexa",
@@ -1093,7 +1105,11 @@
     "tour_4_title": "Vista previa «como» usuario",
     "tour_4_body": "Simula en modo solo lectura lo que ve realmente un usuario concreto según Groupexa. Los administradores siempre ven todo.",
     "tour_5_title": "Copias y Registro",
-    "tour_5_body": "Antes de cada escritura se crea automáticamente una copia restaurable en un clic, y cada acción queda en el registro de auditoría."
+    "tour_5_body": "Antes de cada escritura se crea automáticamente una copia restaurable en un clic, y cada acción queda en el registro de auditoría.",
+    "admin_group_managed": "Gestionado automáticamente: todos los administradores",
+    "admin_group_hint": "Este grupo no se puede renombrar ni eliminar. Los administradores ya ven todo.",
+    "admin_group_delete": "El grupo Administradores es gestionado automáticamente por Groupexa y no se puede eliminar.",
+    "admin_group_rename": "El grupo Administradores no se puede renombrar."
   },
   "it": {
     "title": "Groupexa",
@@ -1367,7 +1383,11 @@
     "tour_4_title": "Anteprima «come» utente",
     "tour_4_body": "Simula in sola lettura ciò che vede davvero un utente specifico secondo Groupexa. Gli amministratori vedono sempre tutto.",
     "tour_5_title": "Backup e Registro",
-    "tour_5_body": "Ogni scrittura è preceduta da un backup ripristinabile con un clic, e ogni azione è tracciata nel registro di audit."
+    "tour_5_body": "Ogni scrittura è preceduta da un backup ripristinabile con un clic, e ogni azione è tracciata nel registro di audit.",
+    "admin_group_managed": "Gestito automaticamente: tutti gli amministratori",
+    "admin_group_hint": "Questo gruppo non può essere rinominato né eliminato. Gli amministratori vedono già tutto.",
+    "admin_group_delete": "Il gruppo Amministratori è gestito automaticamente da Groupexa e non può essere eliminato.",
+    "admin_group_rename": "Il gruppo Amministratori non può essere rinominato."
   },
   "nl": {
     "title": "Groupexa",
@@ -1641,6 +1661,10 @@
     "tour_4_title": "Voorbeeld «als» gebruiker",
     "tour_4_body": "Bekijk alleen-lezen wat een specifieke gebruiker volgens Groupexa ziet. Beheerders zien altijd alles.",
     "tour_5_title": "Back-ups & Logboek",
-    "tour_5_body": "Vóór elke schrijfactie wordt automatisch een met één klik herstelbare back-up gemaakt, en elke actie staat in het logboek."
+    "tour_5_body": "Vóór elke schrijfactie wordt automatisch een met één klik herstelbare back-up gemaakt, en elke actie staat in het logboek.",
+    "admin_group_managed": "Automatisch beheerd: alle beheerders",
+    "admin_group_hint": "Deze groep kan niet worden hernoemd of verwijderd. Beheerders zien al alles.",
+    "admin_group_delete": "De groep Beheerders wordt automatisch beheerd door Groupexa en kan niet worden verwijderd.",
+    "admin_group_rename": "De groep Beheerders kan niet worden hernoemd."
   }
 }

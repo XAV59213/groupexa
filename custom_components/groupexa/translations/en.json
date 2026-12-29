@@ -1,5 +1,8 @@
 {
   "config": {
+    "initiate_flow": {
+      "user": "Add group"
+    },
     "step": {
       "user": {
         "title": "New people group",
@@ -36,7 +39,8 @@
     "abort": {
       "already_configured": "This group already exists. Delete it first to recreate it.",
       "name_required": "The group name is required.",
-      "reconfigure_successful": "Reconfiguration was successful."
+      "reconfigure_successful": "Reconfiguration was successful.",
+      "admin_group_managed": "Managed automatically: all administrators. Members: {members}. This group cannot be renamed. Use Configure to change its linked views."
     }
   },
   "options": {
@@ -55,6 +59,20 @@
           "views": "Views of dashboards in storage mode. Format: dashboard > view.",
           "users": "Home Assistant user accounts that belong to the group.",
           "persons": "person.* entities that belong to the group. They are mapped to a user through their user_id attribute.",
+          "icon": "MDI icon shown in the panel, sensor and Lovelace card.",
+          "color": "Hex color (e.g. #03a9f4) used in the panel and Lovelace card."
+        }
+      },
+      "admins": {
+        "title": "Group {group}",
+        "description": "Managed automatically: all administrators. Members: {members}. You can still link views and change the appearance of this group.",
+        "data": {
+          "views": "Linked views",
+          "icon": "Group icon",
+          "color": "Group color"
+        },
+        "data_description": {
+          "views": "Views of dashboards in storage mode. Format: dashboard > view.",
           "icon": "MDI icon shown in the panel, sensor and Lovelace card.",
           "color": "Hex color (e.g. #03a9f4) used in the panel and Lovelace card."
         }
@@ -206,6 +224,15 @@
     },
     "user_not_found": {
       "message": "User {user} not found."
+    },
+    "admin_group_members": {
+      "message": "The members of the Administrators group are managed automatically and cannot be changed manually."
+    },
+    "admin_group_rename": {
+      "message": "The Administrators group cannot be renamed."
+    },
+    "admin_group_delete": {
+      "message": "The Administrators group is managed automatically by Groupexa and cannot be deleted."
     }
   },
   "selector": {
@@ -213,7 +240,8 @@
       "options": {
         "default_dashboard": "Default dashboard",
         "missing_view": "{view} (view not found)",
-        "unknown_user": "{user} (user not found)"
+        "unknown_user": "{user} (user not found)",
+        "no_admins": "No administrators"
       }
     },
     "skip_reason": {

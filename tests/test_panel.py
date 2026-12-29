@@ -70,7 +70,10 @@ async def test_panel_registered_once_with_require_admin_and_removed_on_last_unlo
     await hass.async_block_till_done()
     assert PANEL_URL_PATH in hass.data[frontend.DATA_PANELS]
 
-    # Décharger la dernière entrée : le panneau est retiré proprement.
+    # Décharger le groupe automatique, puis la dernière entrée : le panneau est retiré.
+    for auto in hass.config_entries.async_entries("groupexa"):
+        if auto.data.get("admin_group"):
+            assert await hass.config_entries.async_unload(auto.entry_id)
     assert await hass.config_entries.async_unload(entry2.entry_id)
     await hass.async_block_till_done()
     assert PANEL_URL_PATH not in hass.data[frontend.DATA_PANELS]
@@ -135,8 +138,10 @@ async def test_ws_crud_groups_members_views_and_yaml_dashboard(
     resp = await client.receive_json()
     assert resp["success"] is True
     state = resp["result"]
-    assert len(state["groups"]) == 1
-    assert state["groups"][0]["name"] == "Famille"
+    assert [g["name"] for g in state["groups"] if g.get("is_admin_group")] == ["Admins"]
+    manual_groups = [g for g in state["groups"] if not g.get("is_admin_group")]
+    assert len(manual_groups) == 1
+    assert manual_groups[0]["name"] == "Famille"
     dash_by_path = {d["url_path"]: d for d in state["dashboards"]}
     assert dash_by_path["lovelace"]["editable"] is True
     assert dash_by_path["yaml-dash"]["editable"] is False

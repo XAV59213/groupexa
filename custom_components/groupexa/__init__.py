@@ -26,6 +26,12 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.typing import ConfigType
 
+from .admin_group import (
+    async_get_admin_manager,
+    async_start_admin_manager,
+    async_stop_admin_manager,
+    is_admin_group,
+)
 from .const import (
     CONF_COLOR,
     CONF_DEFAULT_PANEL,
@@ -130,6 +136,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 translation_domain=DOMAIN,
                 translation_key="group_not_found",
                 translation_placeholders={"group": call.data[CONF_GROUP]},
+            )
+        if is_admin_group(entry):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="admin_group_members",
             )
         key, member = _resolve_member(call.data[CONF_MEMBER])
         settings = entry_settings(entry)
@@ -315,7 +326,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) -> 
     manager.loaded_entries.add(entry.entry_id)
     _async_watch_panels(hass, manager)
     await async_register_panel(hass)
+    admin_manager = async_start_admin_manager(hass)
+    await admin_manager.async_update_members()
     await manager.async_sync()
+    if not any(is_admin_group(e) for e in hass.config_entries.async_entries(DOMAIN)):
+        admin_manager.schedule()
     return True
 
 
@@ -324,6 +339,18 @@ async def _async_update_listener(
 ) -> None:
     """Recharge le groupe quand ses options changent (sauf migration interne)."""
     manager: LovelaceSync | None = hass.data.get(DOMAIN)
+    admin_manager = async_get_admin_manager(hass)
+    if admin_manager is not None and entry.entry_id in admin_manager.internal_updates:
+        admin_manager.internal_updates.discard(entry.entry_id)
+        return
+    # Annule un renommage effectué depuis les réglages natifs de Home Assistant.
+    if (
+        admin_manager is not None
+        and is_admin_group(entry)
+        and entry.title != entry.data.get("name", entry.title)
+    ):
+        await admin_manager.async_update_members()
+        return
     if manager is not None and manager._migrating:
         return
     await hass.config_entries.async_reload(entry.entry_id)
@@ -337,6 +364,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) ->
         if manager is not None:
             manager.loaded_entries.discard(entry.entry_id)
             if not manager.loaded_entries:
+                async_stop_admin_manager(hass)
                 stop = hass.data.pop(_PANEL_WATCHER, None)
                 if stop is not None:
                     stop()
@@ -355,6 +383,16 @@ async def async_remove_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) ->
         await manager.async_sync()
     finally:
         manager.excluded_entries.discard(entry.entry_id)
+
+    # Home Assistant ne permet pas d'empêcher la suppression depuis ses réglages.
+    # Recrée le groupe tant qu'il reste d'autres groupes ; sinon l'utilisateur
+    # désinstalle l'intégration.
+    if is_admin_group(entry) and any(
+        e.entry_id != entry.entry_id for e in hass.config_entries.async_entries(DOMAIN)
+    ):
+        admin_manager = async_get_admin_manager(hass)
+        if admin_manager is not None:
+            admin_manager.schedule()
 
 
 async def async_remove_config_entry_device(

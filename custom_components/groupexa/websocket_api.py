@@ -22,6 +22,7 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
+from .admin_group import async_admin_ids, is_admin_group
 from .const import (
     CONF_COLOR,
     CONF_DEFAULT_PANEL,
@@ -183,6 +184,7 @@ async def _async_build_state(
             {
                 "entry_id": entry.entry_id,
                 "name": entry.title,
+                "is_admin_group": is_admin_group(entry),
                 "users": settings[CONF_USERS],
                 "persons": settings[CONF_PERSONS],
                 "views": settings[CONF_VIEWS],
@@ -393,6 +395,12 @@ async def ws_rename_group(
         )
         return
 
+    if is_admin_group(entry):
+        await _async_send_translated_error(
+            hass, connection, msg["id"], "admin_group_protected", "admin_group_rename"
+        )
+        return
+
     name = msg[CONF_NAME].strip()
     if not name:
         await _async_send_translated_error(
@@ -459,6 +467,12 @@ async def ws_delete_group(
         )
         return
 
+    if is_admin_group(entry):
+        await _async_send_translated_error(
+            hass, connection, msg["id"], "admin_group_protected", "admin_group_delete"
+        )
+        return
+
     deleted_name = entry.title
     await hass.config_entries.async_remove(entry.entry_id)
     await _manager(hass).audit.async_log(
@@ -511,6 +525,23 @@ async def ws_update_group(
         return
 
     settings = entry_settings(entry)
+    if is_admin_group(entry):
+        changed_members = (
+            CONF_USERS in msg and set(msg[CONF_USERS]) != set(settings[CONF_USERS])
+        ) or (
+            CONF_PERSONS in msg
+            and set(msg[CONF_PERSONS]) != set(settings[CONF_PERSONS])
+        )
+        guest_in = msg.get(CONF_GUEST)
+        if changed_members or (isinstance(guest_in, dict) and guest_in.get("enabled")):
+            await _async_send_translated_error(
+                hass,
+                connection,
+                msg["id"],
+                "admin_group_protected",
+                "admin_group_members",
+            )
+            return
     options = {
         CONF_USERS: list(dict.fromkeys(msg.get(CONF_USERS, settings[CONF_USERS]))),
         CONF_PERSONS: list(
@@ -935,6 +966,17 @@ async def ws_import_config(
     existing_by_norm = {
         normalize_group_name(e.title): e for e in manager.group_entries()
     }
+    for g in incoming:
+        matched = existing_by_norm.get(normalize_group_name(g[CONF_NAME]))
+        if matched is not None and is_admin_group(matched):
+            # L'import conserve les associations mais jamais la liste des admins.
+            admins = await async_admin_ids(hass)
+            if set(g[CONF_USERS]) != set(admins) or g[CONF_PERSONS]:
+                warnings.append(f"admin_group_members_ignored:{matched.title}")
+            g[CONF_USERS] = list(entry_settings(matched)[CONF_USERS])
+            g[CONF_PERSONS] = []
+            if g[CONF_GUEST].get("enabled"):
+                g[CONF_GUEST] = dict(entry_settings(matched)[CONF_GUEST])
 
     to_create: list[str] = []
     to_update: list[str] = []
@@ -1302,6 +1344,12 @@ async def ws_move_member(
             return
 
     member = msg["member"].strip()
+    if is_admin_group(src) or is_admin_group(dst):
+        await _async_send_translated_error(
+            hass, connection, msg["id"], "admin_group_protected", "admin_group_members"
+        )
+        return
+
     key = CONF_PERSONS if member.startswith("person.") else CONF_USERS
     manager = _manager(hass)
 
@@ -1390,6 +1438,12 @@ async def ws_invite_create(
             {"group": msg["entry_id"]},
         )
         return
+    if is_admin_group(entry):
+        await _async_send_translated_error(
+            hass, connection, msg["id"], "admin_group_protected", "admin_group_members"
+        )
+        return
+
     manager = _manager(hass)
     invite = await manager.invites.async_create_invite(
         entry.entry_id,

@@ -425,7 +425,7 @@ async def test_duplicate_export_import_and_audit_ws(
     assert exp_resp["success"] is True
     exported = exp_resp["result"]
     assert exported["schema_version"] == 1
-    assert len(exported["groups"]) == 2
+    assert len(exported["groups"]) == 3  # Deux groupes manuels + Administrateurs
 
     # Import dry_run avec un nouveau groupe "Vacances"
     payload = deepcopy(exported)

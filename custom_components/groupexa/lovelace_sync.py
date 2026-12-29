@@ -1096,6 +1096,11 @@ class LovelaceSync:
 
     async def async_sync(self) -> dict[str, Any]:
         """Recalcule la visibilité des vues, sections/cartes et menus latéraux."""
+        from .admin_group import async_get_admin_manager
+
+        admin_manager = async_get_admin_manager(self.hass)
+        if admin_manager is not None:
+            await admin_manager.async_update_members()
         expired_to_delete: list[ConfigEntry] = []
         async with self._lock:
             now = dt_util.now()

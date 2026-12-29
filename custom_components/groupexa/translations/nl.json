@@ -1,5 +1,8 @@
 {
   "config": {
+    "initiate_flow": {
+      "user": "Groep toevoegen"
+    },
     "step": {
       "user": {
         "title": "Nieuwe personengroep",
@@ -36,7 +39,8 @@
     "abort": {
       "already_configured": "Deze groep bestaat al. Verwijder haar eerst om haar opnieuw aan te maken.",
       "name_required": "De groepsnaam is verplicht.",
-      "reconfigure_successful": "Herconfiguratie geslaagd."
+      "reconfigure_successful": "Herconfiguratie geslaagd.",
+      "admin_group_managed": "Automatisch beheerd: alle beheerders. Leden: {members}. Deze groep kan niet worden hernoemd. Gebruik Configureren om de gekoppelde weergaven te wijzigen."
     }
   },
   "options": {
@@ -55,6 +59,20 @@
           "views": "Weergaven van dashboards in opslagmodus. Formaat: dashboard > weergave.",
           "users": "Home Assistant-gebruikersaccounts die bij de groep horen.",
           "persons": "person.*-entiteiten die bij de groep horen. Ze worden via hun user_id-attribuut aan een gebruiker gekoppeld.",
+          "icon": "MDI-icoon weergegeven in het paneel, de sensor en de Lovelace-kaart.",
+          "color": "Hex-kleur (bijv. #03a9f4) gebruikt in het paneel en de Lovelace-kaart."
+        }
+      },
+      "admins": {
+        "title": "Groep {group}",
+        "description": "Automatisch beheerd: alle beheerders. Leden: {members}. Je kunt nog steeds weergaven koppelen en het uiterlijk van deze groep wijzigen.",
+        "data": {
+          "views": "Gekoppelde weergaven",
+          "icon": "Groepsicoon",
+          "color": "Groepskleur"
+        },
+        "data_description": {
+          "views": "Weergaven van dashboards in opslagmodus. Formaat: dashboard > weergave.",
           "icon": "MDI-icoon weergegeven in het paneel, de sensor en de Lovelace-kaart.",
           "color": "Hex-kleur (bijv. #03a9f4) gebruikt in het paneel en de Lovelace-kaart."
         }
@@ -206,6 +224,15 @@
     },
     "user_not_found": {
       "message": "Gebruiker {user} niet gevonden."
+    },
+    "admin_group_members": {
+      "message": "De leden van de groep Beheerders worden automatisch beheerd en kunnen niet handmatig worden gewijzigd."
+    },
+    "admin_group_rename": {
+      "message": "De groep Beheerders kan niet worden hernoemd."
+    },
+    "admin_group_delete": {
+      "message": "De groep Beheerders wordt automatisch beheerd door Groupexa en kan niet worden verwijderd."
     }
   },
   "selector": {
@@ -213,7 +240,8 @@
       "options": {
         "default_dashboard": "Standaarddashboard",
         "missing_view": "{view} (weergave niet gevonden)",
-        "unknown_user": "{user} (gebruiker niet gevonden)"
+        "unknown_user": "{user} (gebruiker niet gevonden)",
+        "no_admins": "Geen beheerders"
       }
     },
     "skip_reason": {

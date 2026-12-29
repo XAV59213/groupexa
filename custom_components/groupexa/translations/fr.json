@@ -1,5 +1,8 @@
 {
   "config": {
+    "initiate_flow": {
+      "user": "Ajouter un groupe"
+    },
     "step": {
       "user": {
         "title": "Nouveau groupe de personnes",
@@ -36,7 +39,8 @@
     "abort": {
       "already_configured": "Ce groupe existe déjà. Supprimez-le d'abord pour le recréer.",
       "name_required": "Le nom du groupe est obligatoire.",
-      "reconfigure_successful": "Reconfiguration effectuée avec succès."
+      "reconfigure_successful": "Reconfiguration effectuée avec succès.",
+      "admin_group_managed": "Géré automatiquement : tous les administrateurs. Membres : {members}. Ce groupe ne peut pas être renommé. Utilisez Configurer pour modifier ses vues associées."
     }
   },
   "options": {
@@ -55,6 +59,20 @@
           "views": "Vues des tableaux de bord en mode storage. Format : tableau de bord › vue.",
           "users": "Comptes utilisateurs Home Assistant membres du groupe.",
           "persons": "Entités person.* membres du groupe. Elles sont converties en utilisateur via leur attribut user_id.",
+          "icon": "Icône MDI affichée dans le panneau, le capteur et la carte Lovelace.",
+          "color": "Couleur hexadécimale (ex. #03a9f4) utilisée dans le panneau et la carte Lovelace."
+        }
+      },
+      "admins": {
+        "title": "Groupe {group}",
+        "description": "Géré automatiquement : tous les administrateurs. Membres : {members}. Vous pouvez toujours associer des vues et modifier l’apparence de ce groupe.",
+        "data": {
+          "views": "Vues liées",
+          "icon": "Icône du groupe",
+          "color": "Couleur du groupe"
+        },
+        "data_description": {
+          "views": "Vues des tableaux de bord en mode storage. Format : tableau de bord › vue.",
           "icon": "Icône MDI affichée dans le panneau, le capteur et la carte Lovelace.",
           "color": "Couleur hexadécimale (ex. #03a9f4) utilisée dans le panneau et la carte Lovelace."
         }
@@ -206,6 +224,15 @@
     },
     "user_not_found": {
       "message": "Utilisateur {user} introuvable."
+    },
+    "admin_group_members": {
+      "message": "Les membres du groupe Administrateurs sont gérés automatiquement et ne peuvent pas être modifiés manuellement."
+    },
+    "admin_group_rename": {
+      "message": "Le groupe Administrateurs ne peut pas être renommé."
+    },
+    "admin_group_delete": {
+      "message": "Le groupe Administrateurs est géré automatiquement par Groupexa et ne peut pas être supprimé."
     }
   },
   "selector": {
@@ -213,7 +240,8 @@
       "options": {
         "default_dashboard": "Tableau de bord par défaut",
         "missing_view": "{view} (vue introuvable)",
-        "unknown_user": "{user} (utilisateur introuvable)"
+        "unknown_user": "{user} (utilisateur introuvable)",
+        "no_admins": "Aucun administrateur"
       }
     },
     "skip_reason": {

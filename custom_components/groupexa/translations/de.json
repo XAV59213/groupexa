@@ -1,5 +1,8 @@
 {
   "config": {
+    "initiate_flow": {
+      "user": "Gruppe hinzufügen"
+    },
     "step": {
       "user": {
         "title": "Neue Personengruppe",
@@ -36,7 +39,8 @@
     "abort": {
       "already_configured": "Diese Gruppe existiert bereits. Lösche sie zuerst, um sie neu zu erstellen.",
       "name_required": "Der Gruppenname ist erforderlich.",
-      "reconfigure_successful": "Neukonfiguration erfolgreich abgeschlossen."
+      "reconfigure_successful": "Neukonfiguration erfolgreich abgeschlossen.",
+      "admin_group_managed": "Automatisch verwaltet: alle Administratoren. Mitglieder: {members}. Diese Gruppe kann nicht umbenannt werden. Verwende Konfigurieren, um ihre verknüpften Ansichten zu ändern."
     }
   },
   "options": {
@@ -55,6 +59,20 @@
           "views": "Ansichten von Dashboards im Speichermodus. Format: Dashboard > Ansicht.",
           "users": "Home-Assistant-Benutzerkonten, die zu dieser Gruppe gehören.",
           "persons": "person.*-Entitäten, die zu dieser Gruppe gehören. Sie werden über ihr user_id-Attribut einem Benutzer zugeordnet.",
+          "icon": "MDI-Symbol für das Panel, den Sensor und die Lovelace-Karte.",
+          "color": "Hex-Farbe (z. B. #03a9f4) für das Panel und die Lovelace-Karte."
+        }
+      },
+      "admins": {
+        "title": "Gruppe {group}",
+        "description": "Automatisch verwaltet: alle Administratoren. Mitglieder: {members}. Du kannst weiterhin Ansichten verknüpfen und das Erscheinungsbild dieser Gruppe ändern.",
+        "data": {
+          "views": "Verknüpfte Ansichten",
+          "icon": "Gruppensymbol",
+          "color": "Gruppenfarbe"
+        },
+        "data_description": {
+          "views": "Ansichten von Dashboards im Speichermodus. Format: Dashboard > Ansicht.",
           "icon": "MDI-Symbol für das Panel, den Sensor und die Lovelace-Karte.",
           "color": "Hex-Farbe (z. B. #03a9f4) für das Panel und die Lovelace-Karte."
         }
@@ -206,6 +224,15 @@
     },
     "user_not_found": {
       "message": "Benutzer {user} nicht gefunden."
+    },
+    "admin_group_members": {
+      "message": "Die Mitglieder der Gruppe Administratoren werden automatisch verwaltet und können nicht manuell geändert werden."
+    },
+    "admin_group_rename": {
+      "message": "Die Gruppe Administratoren kann nicht umbenannt werden."
+    },
+    "admin_group_delete": {
+      "message": "Die Gruppe Administratoren wird automatisch von Groupexa verwaltet und kann nicht gelöscht werden."
     }
   },
   "selector": {
@@ -213,7 +240,8 @@
       "options": {
         "default_dashboard": "Standard-Dashboard",
         "missing_view": "{view} (Ansicht nicht gefunden)",
-        "unknown_user": "{user} (Benutzer nicht gefunden)"
+        "unknown_user": "{user} (Benutzer nicht gefunden)",
+        "no_admins": "Keine Administratoren"
       }
     },
     "skip_reason": {

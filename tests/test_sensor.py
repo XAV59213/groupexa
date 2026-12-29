@@ -37,7 +37,9 @@ async def test_sensor_counts_present_members(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    states = hass.states.async_all("sensor")
+    all_states = hass.states.async_all("sensor")
+    assert any(s.attributes.get("group") == "Admins" for s in all_states)
+    states = [s for s in all_states if s.attributes.get("group") != "Admins"]
     assert len(states) == 1
     state = states[0]
     assert state.state == "2"

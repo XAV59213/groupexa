@@ -398,7 +398,7 @@ class GroupexaPanel extends HTMLElement {
     this._busy = true;
     this._render();
     try {
-      const res = await this._callWS({
+      const payload = {
         type: "groupexa/group/update",
         entry_id: group.entry_id,
         users: Array.from(this._draft.users),
@@ -432,7 +432,13 @@ class GroupexaPanel extends HTMLElement {
         },
         sidebar_managed: Boolean(this._draft.sidebar_managed),
         sidebar_panels: Array.from(this._draft.sidebar_panels),
-      });
+      };
+      if (group.is_admin_group) {
+        delete payload.users;
+        delete payload.persons;
+        delete payload.guest;
+      }
+      const res = await this._callWS(payload);
       this._applyState(res.state, group.entry_id);
       this._showToast(this._t("toast_saved", { name: group.name }));
     } catch (err) {
@@ -1121,12 +1127,14 @@ class GroupexaPanel extends HTMLElement {
                   <button class="icon-btn" data-duplicate="${escapeHtml(
                     g.entry_id
                   )}" title="${escapeHtml(this._t("btn_duplicate"))}">⧉</button>
+                  ${g.is_admin_group ? `<button class="icon-btn" data-admin-delete="1" title="${escapeHtml(this._t("admin_group_delete"))}" aria-label="${escapeHtml(this._t("admin_group_delete"))}" aria-disabled="true" style="opacity:.55">🔒</button>` : `
                   <button class="icon-btn" data-rename="${escapeHtml(
                     g.entry_id
                   )}" title="${escapeHtml(this._t("btn_rename"))}">✎</button>
                   <button class="icon-btn danger" data-delete="${escapeHtml(
                     g.entry_id
                   )}" title="${escapeHtml(this._t("btn_delete"))}">✕</button>
+                  `}
                 </div>
               </div>
             `;
@@ -1144,7 +1152,7 @@ class GroupexaPanel extends HTMLElement {
       const matchText = (txt) => !q || String(txt || "").toLowerCase().includes(q);
       const matchManaged = (isChecked) => fm === "all" || (fm === "managed" ? isChecked : !isChecked);
 
-      const otherGroups = groups.filter((g) => g.entry_id !== selected.entry_id);
+      const otherGroups = groups.filter((g) => g.entry_id !== selected.entry_id && !g.is_admin_group);
       const renderMoveSelect = (memberId) => `
         <select class="move-select" data-move-member="${escapeHtml(memberId)}" aria-label="${escapeHtml(this._t("move_to"))}">
           <option value="">${escapeHtml(this._t("move_to"))}</option>
@@ -1349,6 +1357,23 @@ class GroupexaPanel extends HTMLElement {
         <section class="card">
           <h3>${escapeHtml(this._t("section_members"))}</h3>
           <div class="hint">${escapeHtml(this._t("drag_hint"))}</div>
+          ${selected.is_admin_group ? `
+          <div class="admin-group-readonly">
+            <p><strong><ha-icon icon="mdi:shield-account" style="vertical-align:middle"></ha-icon> ${escapeHtml(this._t("admin_group_managed"))}</strong></p>
+            <div class="check-list">
+              ${(selected.users || []).map((id) => {
+                const u = users.find((x) => x.id === id);
+                const name = u ? u.name : id;
+                return `
+                  <div class="check-row">
+                    ${renderAvatar(name, u?.entity_picture, 26)}
+                    <span class="check-label">${escapeHtml(name)}</span>
+                  </div>`;
+              }).join("")}
+            </div>
+            <p class="hint">${escapeHtml(this._t("admin_group_hint"))}</p>
+          </div>
+` : `
           <div class="split">
             <div>
               <h4>${escapeHtml(this._t("section_users"))}</h4>
@@ -1359,6 +1384,7 @@ class GroupexaPanel extends HTMLElement {
               <div class="check-list">${personsHtml}</div>
             </div>
           </div>
+`}
         </section>
 
         <section class="card">
@@ -1370,7 +1396,7 @@ class GroupexaPanel extends HTMLElement {
         ${this._renderAppearanceEditorSection()}
         ${(selected.missing_items || []).length ? `<div class="warning">${escapeHtml(this._t("missing_items_warning", { count: selected.missing_items.length }))}</div>` : ""}
         ${this._renderScheduleEditorSection()}
-        ${this._renderGuestEditorSection()}
+        ${selected.is_admin_group ? "" : this._renderGuestEditorSection()}
         ${this._renderNotificationsEditorSection()}
         ${this._renderSidebarEditorSection()}
         ${this._renderDefaultPanelSection()}
@@ -2564,8 +2590,7 @@ class GroupexaPanel extends HTMLElement {
         .sidebar-admin-note { flex-basis: 100%; }
         .editor { min-width: 0; }
         .layout > * { min-width: 0; }
-        .card {CSS
-cd /workspace/groupexa && git diff --stat
+        .card {
 
           background: var(--card-background-color, #fff);
           border: 1px solid var(--divider-color, #e0e0e0);
@@ -3407,6 +3432,13 @@ cd /workspace/groupexa && git diff --stat
           this._modal = { type: "delete", entry_id: g.entry_id, name: g.name };
           this._render();
         }
+      });
+    });
+
+    root.querySelectorAll("[data-admin-delete]").forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        this._showToast(this._t("admin_group_delete"), true);
       });
     });
 

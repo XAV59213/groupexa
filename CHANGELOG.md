@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1
+
+- **Distribution ZIP HACS** : `hacs.json` active `zip_release` avec `groupexa.zip`. Le workflow `release.yml` vérifie la version et joint à chaque release publiée une archive contenant le contenu de l'intégration à sa racine, sans fichiers `__pycache__` ni `.pyc`.
+- **Groupe automatique Administrateurs** : créé au premier groupe et ajouté aux installations existantes ; contient tous les administrateurs actifs hors utilisateurs système, synchronisés automatiquement. Groupe unique, non renommable et non supprimable depuis Groupexa, avec son propre capteur et l'icône `mdi:shield-account`. Traductions dans les 6 langues.
+- **Page de l'intégration** : le bouton affiche **Ajouter un groupe** dans les 6 langues ; `integration_type` passe de `hub` à `service`, ce qui remplace la section « Ponts » par « Services » tout en conservant Groupexa dans Appareils et services.
+- **Panneau** : correction d'un texte parasite dans le style CSS des cartes.
+
 ## 0.7.0
 
 - **Conformité Integration Quality Scale — Platinum (auto-évaluation)** : ajout de `custom_components/groupexa/quality_scale.yaml` couvrant les 54 règles officielles (Bronze, Silver, Gold, Platinum).

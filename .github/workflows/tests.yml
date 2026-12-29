@@ -24,3 +24,7 @@ jobs:
         run: mypy custom_components/groupexa
       - name: Lancer pytest avec couverture (>= 95 %)
         run: pytest --cov=custom_components/groupexa --cov-fail-under=95 -q
+      - name: Vérifier la construction du zip HACS
+        run: |
+          python3 scripts/build_release.py --output-dir "$RUNNER_TEMP"
+          unzip -l "$RUNNER_TEMP/groupexa.zip"

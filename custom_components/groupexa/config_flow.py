@@ -18,7 +18,9 @@ from homeassistant.config_entries import (
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
+from .admin_group import async_admin_ids, is_admin_group
 from .const import (
+    ADMIN_UNIQUE_ID,
     CONF_COLOR,
     CONF_DEFAULT_PANEL,
     CONF_DEFAULT_PANEL_MANAGED,
@@ -150,12 +152,28 @@ class GroupexaConfigFlow(ConfigFlow, domain=DOMAIN):
             },
         )
 
+    async def async_step_admins(self, data: dict[str, Any]) -> ConfigFlowResult:
+        """Création automatique de l'unique groupe Administrateurs."""
+        await self.async_set_unique_id(ADMIN_UNIQUE_ID)
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(title=data[CONF_NAME], data=dict(data))
+
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Permet de reconfigurer (renommer / changer les membres) un groupe existant."""
         entry = self._get_reconfigure_entry()
         settings = entry_settings(entry)
+        if is_admin_group(entry):
+            admin_ids = set(await async_admin_ids(self.hass))
+            all_users = await self.hass.auth.async_get_users()
+            members = ", ".join(
+                user.name or user.id for user in all_users if user.id in admin_ids
+            )
+            return self.async_abort(
+                reason="admin_group_managed",
+                description_placeholders={"group": entry.title, "members": members},
+            )
         errors: dict[str, str] = {}
 
         if user_input is not None:
@@ -229,12 +247,19 @@ class GroupexaOptionsFlow(OptionsFlow):
         """Formulaire membres + vues."""
         entry = self.config_entry
         settings = entry_settings(entry)
+        admin_group = is_admin_group(entry)
 
         if user_input is not None:
             return self.async_create_entry(
                 data={
-                    CONF_USERS: list(user_input.get(CONF_USERS) or []),
-                    CONF_PERSONS: list(user_input.get(CONF_PERSONS) or []),
+                    CONF_USERS: (
+                        await async_admin_ids(self.hass)
+                        if admin_group
+                        else list(user_input.get(CONF_USERS) or [])
+                    ),
+                    CONF_PERSONS: (
+                        [] if admin_group else list(user_input.get(CONF_PERSONS) or [])
+                    ),
                     CONF_VIEWS: list(user_input.get(CONF_VIEWS) or []),
                     CONF_ITEMS: settings[CONF_ITEMS],
                     CONF_SIDEBAR_MANAGED: settings[CONF_SIDEBAR_MANAGED],
@@ -308,8 +333,35 @@ class GroupexaOptionsFlow(OptionsFlow):
                 ): selector.TextSelector(),
             }
         )
+        if admin_group:
+            remaining = {
+                key: value
+                for key, value in schema.schema.items()
+                if str(getattr(key, "schema", key)) not in (CONF_USERS, CONF_PERSONS)
+            }
+            current_admins = set(await async_admin_ids(self.hass))
+            members = [
+                user.name or user.id
+                for user in sorted(users, key=lambda u: (u.name or u.id).lower())
+                if user.id in current_admins
+            ]
+            return self.async_show_form(
+                step_id="admins",
+                data_schema=vol.Schema(remaining),
+                description_placeholders={
+                    "group": entry.title,
+                    "members": ", ".join(members)
+                    or labels.get("labels.no_admins", "—"),
+                },
+            )
         return self.async_show_form(
             step_id="init",
             data_schema=schema,
             description_placeholders={"group": entry.title},
         )
+
+    async def async_step_admins(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Options du groupe Administrateurs : membres en lecture seule."""
+        return await self.async_step_init(user_input)

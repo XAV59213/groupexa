@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Final
 
 DOMAIN: Final = "groupexa"
-VERSION: Final = "0.7.0"
+VERSION: Final = "0.7.1"
 
 CONF_NAME: Final = "name"
 CONF_USERS: Final = "users"
@@ -100,3 +100,6 @@ INVITE_RATE_LIMIT_WINDOW_S: Final = 900
 # Dossier de sauvegarde avant écriture (dans le dossier config)
 BACKUP_DIR: Final = f"{DOMAIN}_backups"
 BACKUP_KEEP: Final = 20
+
+# Groupe automatique des administrateurs.
+ADMIN_UNIQUE_ID: Final = "groupexa_administrators"

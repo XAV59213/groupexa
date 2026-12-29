@@ -255,7 +255,7 @@ class InviteManager:
         await self._async_save()
 
         entry = self.hass.config_entries.async_get_entry(rec["entry_id"])
-        if entry is not None:
+        if entry is not None and not entry.data.get("admin_group"):
             users = list(
                 dict.fromkeys([*(entry.options.get(CONF_USERS) or []), user.id])
             )
