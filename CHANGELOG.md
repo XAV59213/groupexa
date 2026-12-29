@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- **Styles de carte au choix** : option `style` sur `custom:groupexa-card` (`classic` par défaut, `glass` verre dépoli avec `backdrop-filter` et repli `@supports not`, `minimal` épuré), alignés sur les variables de thème Home Assistant (`--ha-card-border-radius`, `--ha-card-box-shadow`, `--ha-card-background`, etc.), compatibles avec les 4 modes (`card`, `badges`, `timeline`, `zones`) et sélectionnables dans l'éditeur visuel.
+- **Visite guidée du panneau** : visite en 5 étapes au premier lancement (*Accueil*, *Groupes*, *Qui voit quoi*, *Aperçu*, *Sauvegardes & Journal*), mémorisée **côté serveur par utilisateur** (`.storage/groupexa.tour_state` via `groupexa/tour/complete`), navigation clavier complète (Suivant / Précédent / Passer / Échap / piège de focus), relançable à tout moment via le bouton **« ? »** dans l'en-tête.
+- **6 langues complètes** : ajout de l'**allemand (`de`)**, l'**espagnol (`es`)**, l'**italien (`it`)** et du **néerlandais (`nl`)** en plus du français (`fr`) et de l'anglais (`en`), avec repli automatique sur l'anglais pour toute autre langue — intégration (`translations/*.json`), panneau (`frontend/translations.json`, 272 clés × 6), carte (`CARD_I18N`), modèles de l'assistant et messages de notification par défaut. Parité testée sur les 6 langues.
+- **Accessibilité & performance** :
+  - Navigation clavier complète (`role="tablist"` + flèches gauche/droite, piège de focus + `Échap` sur modales et visite guidée, `aria-label` sur les boutons icônes et champs, `:focus-visible`, respect de `prefers-reduced-motion`, contrastes WCAG AA). Audit automatique **axe-core** : **0 violation** sur le panneau et la carte.
+  - Debounce des resynchronisations groupées (`request_sync`, annulé proprement dans `stop_scheduler`), garde anti-écriture inutile (`new_config != config`), `shouldUpdate` sur la carte (ne re-rend que si ses entités changent), pas de re-render global du panneau sur les ticks HA, et test de charge validé (**30 groupes, 50 utilisateurs, 20 dashboards × 10 vues** en ~0,10 s, 0 écriture au 2e sync).
+
 ## 0.5.0
 
 - **Accueil du panneau** : nouvel onglet par défaut « Accueil » avec une tuile par groupe (couleur, icône, présents/total + avatars, horaire / prochaine bascule, expiration invité, nombre d'alertes Réparations liées), raccourcis rapides et courbe SVG maison des présences sur **24 h / 7 j** (via `groupexa/history` / recorder, repli gracieux si recorder absent).

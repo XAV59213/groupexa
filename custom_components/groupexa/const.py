@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Final
 
 DOMAIN: Final = "groupexa"
-VERSION: Final = "0.5.0"
+VERSION: Final = "0.6.0"
 
 CONF_NAME: Final = "name"
 CONF_USERS: Final = "users"
@@ -81,6 +81,8 @@ SIDEBAR_STORAGE_KEY: Final = f"{DOMAIN}.sidebar_originals"
 USER_PREFS_STORAGE_KEY: Final = f"{DOMAIN}.user_prefs_originals"
 AUDIT_STORAGE_KEY: Final = f"{DOMAIN}.audit_log"
 INVITES_STORAGE_KEY: Final = f"{DOMAIN}.invites"
+TOUR_STORAGE_KEY: Final = f"{DOMAIN}.tour_state"
+SYNC_DEBOUNCE_DELAY: Final = 0.25
 AUDIT_MAX_ENTRIES: Final = 500
 STORAGE_VERSION: Final = 1
 

@@ -141,18 +141,32 @@ class GroupexaGroupSensor(SensorEntity):
     ) -> None:
         notif = entry_settings(self._entry)[CONF_NOTIFICATIONS]
         target_ids = notif.get("target_groups") or [self._entry.entry_id]
-        is_fr = str(self.hass.config.language or "fr").lower().startswith("fr")
+        lang = (
+            str(self.hass.config.language or "en").lower().split("-")[0].split("_")[0]
+        )
+        arrive_defaults = {
+            "fr": "{person} est arrivé(e) ({group})",
+            "en": "{person} arrived ({group})",
+            "de": "{person} ist angekommen ({group})",
+            "es": "{person} ha llegado ({group})",
+            "it": "{person} è arrivato/a ({group})",
+            "nl": "{person} is aangekomen ({group})",
+        }
+        leave_defaults = {
+            "fr": "{person} est parti(e) ({group})",
+            "en": "{person} left ({group})",
+            "de": "{person} hat das Haus verlassen ({group})",
+            "es": "{person} ha salido ({group})",
+            "it": "{person} è uscito/a ({group})",
+            "nl": "{person} is vertrokken ({group})",
+        }
         if arrived:
-            tpl = notif.get("message_arrive") or (
-                "{person} est arrivé(e) ({group})"
-                if is_fr
-                else "{person} arrived ({group})"
+            tpl = notif.get("message_arrive") or arrive_defaults.get(
+                lang, arrive_defaults["en"]
             )
         else:
-            tpl = notif.get("message_leave") or (
-                "{person} est parti(e) ({group})"
-                if is_fr
-                else "{person} left ({group})"
+            tpl = notif.get("message_leave") or leave_defaults.get(
+                lang, leave_defaults["en"]
             )
         msg = tpl.replace("{person}", person_name).replace("{group}", self._entry.title)
         for tid in target_ids:

@@ -37,7 +37,7 @@ def load(name: str) -> dict:
     return json.loads((BASE / name).read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("language", ["fr", "en"])
+@pytest.mark.parametrize("language", ["fr", "en", "de", "es", "it", "nl"])
 def test_translation_keys_match(language: str) -> None:
     """Mêmes clés et mêmes variables que strings.json, sans texte vide."""
     strings = flat(load("strings.json"))
@@ -162,17 +162,18 @@ async def test_entity_and_errors_follow_language(
 
 
 def test_panel_translations_parity() -> None:
-    """Les traductions FR et EN du panneau latéral ont exactement les mêmes clés."""
+    """Les traductions du panneau latéral (fr, en, de, es, it, nl) ont exactement les mêmes clés."""
     panel_i18n = json.loads(
         (BASE / "frontend" / "translations.json").read_text(encoding="utf-8")
     )
-    assert set(panel_i18n.keys()) == {"fr", "en"}
-    fr = panel_i18n["fr"]
+    expected_langs = {"fr", "en", "de", "es", "it", "nl"}
+    assert set(panel_i18n.keys()) == expected_langs
     en = panel_i18n["en"]
-    assert fr.keys() == en.keys()
-    for key in fr:
-        assert isinstance(fr[key], str) and fr[key].strip(), key
-        assert isinstance(en[key], str) and en[key].strip(), key
-        assert set(re.findall(r"\{(\w+)\}", fr[key])) == set(
-            re.findall(r"\{(\w+)\}", en[key])
-        ), key
+    for lang in expected_langs:
+        cur = panel_i18n[lang]
+        assert cur.keys() == en.keys(), lang
+        for key in en:
+            assert isinstance(cur[key], str) and cur[key].strip(), f"{lang}.{key}"
+            assert set(re.findall(r"\{(\w+)\}", cur[key])) == set(
+                re.findall(r"\{(\w+)\}", en[key])
+            ), f"{lang}.{key}"

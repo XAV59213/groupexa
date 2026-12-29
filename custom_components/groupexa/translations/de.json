@@ -1,0 +1,269 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Neue Personengruppe",
+        "description": "Vergib einen Namen für die Gruppe und wähle ihre Mitglieder: Home-Assistant-Benutzer und/oder Personen (person.*). Verknüpfte Dashboard-Ansichten werden anschließend in den Gruppenoptionen gewählt.",
+        "data": {
+          "name": "Gruppenname",
+          "users": "Benutzer",
+          "persons": "Personen"
+        },
+        "data_description": {
+          "name": "Zum Beispiel: Familie, Gärtner, Reinigungskraft, Freunde.",
+          "users": "Home-Assistant-Benutzerkonten, die zu dieser Gruppe gehören.",
+          "persons": "person.*-Entitäten, die zu dieser Gruppe gehören. Sie werden über ihr user_id-Attribut einem Benutzer zugeordnet."
+        }
+      }
+    },
+    "error": {
+      "name_required": "Der Gruppenname ist erforderlich."
+    },
+    "abort": {
+      "already_configured": "Diese Gruppe existiert bereits. Lösche sie zuerst, um sie neu zu erstellen.",
+      "name_required": "Der Gruppenname ist erforderlich."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Gruppe {group}",
+        "description": "Ändere die Gruppenmitglieder und die verknüpften Dashboard-Ansichten. Die Sichtbarkeit jeder verknüpften Ansicht wird automatisch neu berechnet (Vereinigung aller verknüpften Gruppen).",
+        "data": {
+          "users": "Benutzer",
+          "persons": "Personen",
+          "views": "Verknüpfte Ansichten",
+          "icon": "Gruppensymbol",
+          "color": "Gruppenfarbe"
+        },
+        "data_description": {
+          "views": "Ansichten von Dashboards im Speichermodus. Format: Dashboard > Ansicht.",
+          "users": "Home-Assistant-Benutzerkonten, die zu dieser Gruppe gehören.",
+          "persons": "person.*-Entitäten, die zu dieser Gruppe gehören. Sie werden über ihr user_id-Attribut einem Benutzer zugeordnet.",
+          "icon": "MDI-Symbol für das Panel, den Sensor und die Lovelace-Karte.",
+          "color": "Hex-Farbe (z. B. #03a9f4) für das Panel und die Lovelace-Karte."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "present_members": {
+        "name": "Anwesende Mitglieder",
+        "state_attributes": {
+          "group": {
+            "name": "Gruppe"
+          },
+          "members": {
+            "name": "Mitglieder"
+          },
+          "member_names": {
+            "name": "Namen der Mitglieder"
+          },
+          "present": {
+            "name": "Anwesende Mitglieder"
+          },
+          "member_count": {
+            "name": "Anzahl der Mitglieder"
+          },
+          "user_ids": {
+            "name": "Benutzer-IDs"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "group_active": {
+        "name": "Gruppe aktiv",
+        "state_attributes": {
+          "group": {
+            "name": "Gruppe"
+          },
+          "schedule_enabled": {
+            "name": "Zeitplan aktiviert"
+          },
+          "start_date": {
+            "name": "Startdatum"
+          },
+          "end_date": {
+            "name": "Enddatum"
+          },
+          "windows": {
+            "name": "Zeitfenster"
+          },
+          "next_change": {
+            "name": "Nächster Wechsel"
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "sync": {
+      "name": "Ansichten synchronisieren",
+      "description": "Berechnet die Sichtbarkeit aller mit Gruppen verknüpften Ansichten neu."
+    },
+    "add_member": {
+      "name": "Mitglied hinzufügen",
+      "description": "Fügt einer Gruppe einen Benutzer oder eine Person hinzu und aktualisiert die verknüpften Ansichten.",
+      "fields": {
+        "group": {
+          "name": "Gruppe",
+          "description": "Name der Gruppe (oder deren Eintrags-ID)."
+        },
+        "member": {
+          "name": "Mitglied",
+          "description": "person.*-Entität oder Home-Assistant-Benutzer-ID."
+        }
+      }
+    },
+    "remove_member": {
+      "name": "Mitglied entfernen",
+      "description": "Entfernt einen Benutzer oder eine Person aus einer Gruppe und aktualisiert die verknüpften Ansichten.",
+      "fields": {
+        "group": {
+          "name": "Gruppe",
+          "description": "Name der Gruppe (oder deren Eintrags-ID)."
+        },
+        "member": {
+          "name": "Mitglied",
+          "description": "person.*-Entität oder Home-Assistant-Benutzer-ID."
+        }
+      }
+    },
+    "notify": {
+      "name": "Gruppe benachrichtigen",
+      "description": "Sendet eine Benachrichtigung an die Geräte der Mitglieder einer Gruppe.",
+      "fields": {
+        "group": {
+          "name": "Gruppe",
+          "description": "Name oder Eintrags-ID der Zielgruppe."
+        },
+        "message": {
+          "name": "Nachricht",
+          "description": "Benachrichtigungstext (unterstützt {group})."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Optionaler Benachrichtigungstitel."
+        },
+        "notify_services": {
+          "name": "notify.*-Dienste",
+          "description": "Optionale explizite Liste von notify.*-Diensten."
+        },
+        "data": {
+          "name": "Daten",
+          "description": "Zusätzliche Daten für den Benachrichtigungsdienst."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "group_not_found": {
+      "message": "Gruppe {group} nicht gefunden."
+    },
+    "admin_required": {
+      "message": "Nur Administratoren können Groupexa-Gruppen und -Ansichten verwalten."
+    },
+    "backup_failed": {
+      "message": "Sicherung des Dashboards {dashboard} fehlgeschlagen: {error}. Es wurden keine Änderungen geschrieben."
+    },
+    "save_failed": {
+      "message": "Speichern des Dashboards {dashboard} fehlgeschlagen: {error}."
+    },
+    "group_exists": {
+      "message": "Die Gruppe \"{group}\" existiert bereits. Lösche sie zuerst, um sie neu zu erstellen."
+    },
+    "name_required": {
+      "message": "Der Gruppenname ist erforderlich."
+    },
+    "backup_not_found": {
+      "message": "Sicherung {filename} nicht gefunden."
+    },
+    "backup_invalid": {
+      "message": "Sicherung {filename} ist ungültig oder nicht lesbar."
+    },
+    "dashboard_not_found": {
+      "message": "Dashboard {dashboard} nicht gefunden."
+    },
+    "dashboard_not_storage": {
+      "message": "Dashboard {dashboard} befindet sich nicht im Speichermodus."
+    },
+    "user_not_found": {
+      "message": "Benutzer {user} nicht gefunden."
+    }
+  },
+  "selector": {
+    "labels": {
+      "options": {
+        "default_dashboard": "Standard-Dashboard",
+        "missing_view": "{view} (Ansicht nicht gefunden)",
+        "unknown_user": "{user} (Benutzer nicht gefunden)"
+      }
+    },
+    "skip_reason": {
+      "options": {
+        "dashboard_introuvable": "Dashboard nicht gefunden",
+        "mode_yaml": "Schreibgeschütztes YAML-Dashboard",
+        "config_absente": "Keine gespeicherte Konfiguration",
+        "pas_de_vues": "Dieses Dashboard enthält keine Ansichten",
+        "vue_introuvable": "Ansicht nicht gefunden"
+      }
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "first_arrived": "Erstes Mitglied angekommen",
+      "last_left": "Letztes Mitglied gegangen",
+      "all_home": "Alle Mitglieder zu Hause",
+      "group_empty": "Gruppe leer (niemand zu Hause)",
+      "group_activated": "Gruppe wurde aktiv",
+      "group_deactivated": "Gruppe wurde inaktiv",
+      "member_added": "Mitglied zur Gruppe hinzugefügt",
+      "member_removed": "Mitglied aus Gruppe entfernt"
+    }
+  },
+  "issues": {
+    "missing_view": {
+      "title": "Verknüpfte Ansicht nicht gefunden ({view})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Fehlende Ansicht trennen",
+            "description": "Die mit der Gruppe \"{group}\" verknüpfte Ansicht \"{target}\" existiert nicht mehr. Verknüpfung entfernen?"
+          }
+        }
+      }
+    },
+    "missing_item": {
+      "title": "Verwaltete Karte oder Abschnitt nicht gefunden",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Fehlendes Element trennen",
+            "description": "Die mit der Gruppe \"{group}\" verknüpfte Karte oder der Abschnitt \"{target}\" wurde nicht mehr gefunden. Verknüpfung entfernen?"
+          }
+        }
+      }
+    },
+    "yaml_dashboard": {
+      "title": "YAML-Dashboard kann nicht verwaltet werden ({dashboard})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "YAML-Dashboard trennen",
+            "description": "Das mit der Gruppe \"{group}\" verknüpfte Dashboard \"{target}\" ist im schreibgeschützten YAML-Modus. Verknüpfungen entfernen?"
+          }
+        }
+      }
+    },
+    "person_no_user": {
+      "title": "Person ohne Benutzerkonto ({person})",
+      "description": "In der Gruppe \"{group}\" hat die Entität {person} kein verknüpftes Home-Assistant-Benutzerkonto: Sie zählt für die Anwesenheit, kann aber nicht zur Sichtbarkeit von Ansichten oder Karten hinzugefügt werden."
+    },
+    "manual_user_condition": {
+      "title": "Manuelle Benutzerbedingung erkannt",
+      "description": "Das Element \"{item}\" hat bereits eine manuell konfigurierte Benutzer-Sichtbarkeitsbedingung. Groupexa behält sie bei und fügt seine eigene Bedingung daneben hinzu."
+    }
+  }
+}

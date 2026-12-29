@@ -262,6 +262,23 @@ data:
   <img src="docs/images/card-timeline-zones-v050.png" alt="Groupexa 0.5.0 card in timeline and zones modes" width="100%">
 </p>
 
+## 🎨 What's new in 0.6.0: Card styles, guided tour, 6 languages, accessibility & performance
+
+- **Card styles (`style`)**: `classic` (default), `glass` (frosted glass with clean fallback) and `minimal`, aligned with Home Assistant theme CSS variables, working across all modes (`card`, `badges`, `timeline`, `zones`) and selectable in the visual editor.
+- **Guided tour**: 5-step first-launch walkthrough (memorized server-side per user via `groupexa/tour/complete`), relaunchable anytime via the **“?”** header button.
+- **6 supported languages**: 🇫🇷 Français (`fr`), 🇬🇧 English (`en`), 🇩🇪 Deutsch (`de`), 🇪🇸 Español (`es`), 🇮🇹 Italiano (`it`), 🇳🇱 Nederlands (`nl`) — with automatic fallback to English.
+- **Accessibility & performance**: **0 axe-core violations** (WCAG AA contrast, full keyboard navigation, `role="tablist"`, focus trap + `Escape`, `prefers-reduced-motion`), debounced syncs, card `shouldUpdate`, and load-tested with 30 groups / 50 users / 200 views with zero redundant writes.
+
+<p align="center">
+  <img src="docs/images/card-styles-light-v060.png" alt="Groupexa 0.6.0 card styles (classic, glass, minimal) in light theme" width="100%">
+</p>
+<p align="center">
+  <img src="docs/images/card-styles-dark-v060.png" alt="Groupexa 0.6.0 card styles (classic, glass, minimal) in dark theme" width="100%">
+</p>
+<p align="center">
+  <img src="docs/images/panel-tour-v060.png" alt="Groupexa 0.6.0 guided tour in the sidebar panel" width="100%">
+</p>
+
 ## 🧪 Development
 
 The tests check, among other things, that `translations/fr.json` and `translations/en.json` contain exactly the same keys as `strings.json`, as well as FR/EN parity for `frontend/translations.json`.

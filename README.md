@@ -262,6 +262,23 @@ data:
   <img src="docs/images/card-timeline-zones-v050.png" alt="Carte Groupexa 0.5.0 en modes frise du jour (timeline) et zones" width="100%">
 </p>
 
+## 🎨 Nouveautés 0.6.0 : Styles de carte, visite guidée, 6 langues, accessibilité & performance
+
+- **Styles de carte (`style`)** : `classic` (défaut), `glass` (verre dépoli avec repli propre) et `minimal`, alignés sur les variables du thème Home Assistant, compatibles avec tous les modes (`card`, `badges`, `timeline`, `zones`) et configurables dans l'éditeur visuel.
+- **Visite guidée** : 5 étapes au premier lancement (mémorisées côté serveur par utilisateur via `groupexa/tour/complete`), relançables via le bouton **« ? »** dans l'en-tête.
+- **6 langues disponibles** : 🇫🇷 Français (`fr`), 🇬🇧 English (`en`), 🇩🇪 Deutsch (`de`), 🇪🇸 Español (`es`), 🇮🇹 Italiano (`it`), 🇳🇱 Nederlands (`nl`) — avec repli automatique sur l'anglais.
+- **Accessibilité & performance** : audit **axe-core** à **0 violation** (contrastes AA, navigation clavier complète, `role="tablist"`, piège de focus + `Échap`, `prefers-reduced-motion`), debounce des synchronisations, `shouldUpdate` sur la carte et test de charge 30 groupes / 50 utilisateurs / 200 vues sans écriture inutile.
+
+<p align="center">
+  <img src="docs/images/card-styles-light-v060.png" alt="Styles de carte Groupexa 0.6.0 (classic, glass, minimal) en thème clair" width="100%">
+</p>
+<p align="center">
+  <img src="docs/images/card-styles-dark-v060.png" alt="Styles de carte Groupexa 0.6.0 (classic, glass, minimal) en thème sombre" width="100%">
+</p>
+<p align="center">
+  <img src="docs/images/panel-tour-v060.png" alt="Visite guidée Groupexa 0.6.0 dans le panneau latéral" width="100%">
+</p>
+
 ## 🧪 Développement
 
 Les tests vérifient notamment que `translations/fr.json` et `translations/en.json` contiennent exactement les mêmes clés que `strings.json`, ainsi que la parité FR/EN de `frontend/translations.json`.

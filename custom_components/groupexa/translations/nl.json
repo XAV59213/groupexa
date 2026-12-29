@@ -1,0 +1,269 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Nieuwe personengroep",
+        "description": "Geef de groep een naam en kies de leden: Home Assistant-gebruikers en/of personen (person.*). Gekoppelde dashboardweergaven kies je daarna in de groepsopties.",
+        "data": {
+          "name": "Groepsnaam",
+          "users": "Gebruikers",
+          "persons": "Personen"
+        },
+        "data_description": {
+          "name": "Bijvoorbeeld: Familie, Tuinman, Schoonmaak, Vrienden.",
+          "users": "Home Assistant-gebruikersaccounts die bij de groep horen.",
+          "persons": "person.*-entiteiten die bij de groep horen. Ze worden via hun user_id-attribuut aan een gebruiker gekoppeld."
+        }
+      }
+    },
+    "error": {
+      "name_required": "De groepsnaam is verplicht."
+    },
+    "abort": {
+      "already_configured": "Deze groep bestaat al. Verwijder haar eerst om haar opnieuw aan te maken.",
+      "name_required": "De groepsnaam is verplicht."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Groep {group}",
+        "description": "Wijzig de groepsleden en gekoppelde dashboardweergaven. De zichtbaarheid van elke gekoppelde weergave wordt automatisch opnieuw berekend (unie van alle gekoppelde groepen).",
+        "data": {
+          "users": "Gebruikers",
+          "persons": "Personen",
+          "views": "Gekoppelde weergaven",
+          "icon": "Groepsicoon",
+          "color": "Groepskleur"
+        },
+        "data_description": {
+          "views": "Weergaven van dashboards in opslagmodus. Formaat: dashboard > weergave.",
+          "users": "Home Assistant-gebruikersaccounts die bij de groep horen.",
+          "persons": "person.*-entiteiten die bij de groep horen. Ze worden via hun user_id-attribuut aan een gebruiker gekoppeld.",
+          "icon": "MDI-icoon weergegeven in het paneel, de sensor en de Lovelace-kaart.",
+          "color": "Hex-kleur (bijv. #03a9f4) gebruikt in het paneel en de Lovelace-kaart."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "present_members": {
+        "name": "Aanwezige leden",
+        "state_attributes": {
+          "group": {
+            "name": "Groep"
+          },
+          "members": {
+            "name": "Leden"
+          },
+          "member_names": {
+            "name": "Namen van leden"
+          },
+          "present": {
+            "name": "Aanwezige leden"
+          },
+          "member_count": {
+            "name": "Aantal leden"
+          },
+          "user_ids": {
+            "name": "Gebruikers-ID's"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "group_active": {
+        "name": "Groep actief",
+        "state_attributes": {
+          "group": {
+            "name": "Groep"
+          },
+          "schedule_enabled": {
+            "name": "Schema ingeschakeld"
+          },
+          "start_date": {
+            "name": "Startdatum"
+          },
+          "end_date": {
+            "name": "Einddatum"
+          },
+          "windows": {
+            "name": "Tijdvakken"
+          },
+          "next_change": {
+            "name": "Volgende wijziging"
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "sync": {
+      "name": "Weergaven synchroniseren",
+      "description": "Herberekent de zichtbaarheid van alle aan groepen gekoppelde weergaven."
+    },
+    "add_member": {
+      "name": "Lid toevoegen",
+      "description": "Voegt een gebruiker of persoon toe aan een groep en werkt gekoppelde weergaven bij.",
+      "fields": {
+        "group": {
+          "name": "Groep",
+          "description": "Groepsnaam (of entry-ID)."
+        },
+        "member": {
+          "name": "Lid",
+          "description": "person.*-entiteit of Home Assistant-gebruikers-ID."
+        }
+      }
+    },
+    "remove_member": {
+      "name": "Lid verwijderen",
+      "description": "Verwijdert een gebruiker of persoon uit een groep en werkt gekoppelde weergaven bij.",
+      "fields": {
+        "group": {
+          "name": "Groep",
+          "description": "Groepsnaam (of entry-ID)."
+        },
+        "member": {
+          "name": "Lid",
+          "description": "person.*-entiteit of Home Assistant-gebruikers-ID."
+        }
+      }
+    },
+    "notify": {
+      "name": "Groep melden",
+      "description": "Stuurt een melding naar de apparaten van de leden van een groep.",
+      "fields": {
+        "group": {
+          "name": "Groep",
+          "description": "Naam of entry-ID van de doelgroep."
+        },
+        "message": {
+          "name": "Bericht",
+          "description": "Meldingstekst (ondersteunt {group})."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Optionele meldingstitel."
+        },
+        "notify_services": {
+          "name": "notify.*-services",
+          "description": "Optionele expliciete lijst van notify.*-services."
+        },
+        "data": {
+          "name": "Gegevens",
+          "description": "Extra gegevens doorgegeven aan de notify-service."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "group_not_found": {
+      "message": "Groep {group} niet gevonden."
+    },
+    "admin_required": {
+      "message": "Alleen beheerders kunnen Groupexa-groepen en -weergaven beheren."
+    },
+    "backup_failed": {
+      "message": "Kon geen back-up maken van dashboard {dashboard}: {error}. Er zijn geen wijzigingen geschreven."
+    },
+    "save_failed": {
+      "message": "Kon dashboard {dashboard} niet opslaan: {error}."
+    },
+    "group_exists": {
+      "message": "De groep \"{group}\" bestaat al. Verwijder haar eerst om haar opnieuw aan te maken."
+    },
+    "name_required": {
+      "message": "De groepsnaam is verplicht."
+    },
+    "backup_not_found": {
+      "message": "Back-up {filename} niet gevonden."
+    },
+    "backup_invalid": {
+      "message": "Back-up {filename} is ongeldig of onleesbaar."
+    },
+    "dashboard_not_found": {
+      "message": "Dashboard {dashboard} niet gevonden."
+    },
+    "dashboard_not_storage": {
+      "message": "Dashboard {dashboard} staat niet in opslagmodus."
+    },
+    "user_not_found": {
+      "message": "Gebruiker {user} niet gevonden."
+    }
+  },
+  "selector": {
+    "labels": {
+      "options": {
+        "default_dashboard": "Standaarddashboard",
+        "missing_view": "{view} (weergave niet gevonden)",
+        "unknown_user": "{user} (gebruiker niet gevonden)"
+      }
+    },
+    "skip_reason": {
+      "options": {
+        "dashboard_introuvable": "Dashboard niet gevonden",
+        "mode_yaml": "Alleen-lezen YAML-dashboard",
+        "config_absente": "Geen opgeslagen configuratie",
+        "pas_de_vues": "Dit dashboard bevat geen weergaven",
+        "vue_introuvable": "Weergave niet gevonden"
+      }
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "first_arrived": "Eerste lid aangekomen",
+      "last_left": "Laatste lid vertrokken",
+      "all_home": "Alle leden thuis",
+      "group_empty": "Groep leeg (niemand thuis)",
+      "group_activated": "Groep werd actief",
+      "group_deactivated": "Groep werd inactief",
+      "member_added": "Lid toegevoegd aan groep",
+      "member_removed": "Lid verwijderd uit groep"
+    }
+  },
+  "issues": {
+    "missing_view": {
+      "title": "Gekoppelde weergave niet gevonden ({view})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ontbrekende weergave ontkoppelen",
+            "description": "De weergave \"{target}\" gekoppeld aan groep \"{group}\" bestaat niet meer. Ontkoppelen van deze groep?"
+          }
+        }
+      }
+    },
+    "missing_item": {
+      "title": "Beheerde kaart of sectie niet gevonden",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ontbrekend item ontkoppelen",
+            "description": "De kaart of sectie \"{target}\" gekoppeld aan groep \"{group}\" is niet meer gevonden. Ontkoppelen van deze groep?"
+          }
+        }
+      }
+    },
+    "yaml_dashboard": {
+      "title": "YAML-dashboard kan niet worden beheerd ({dashboard})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "YAML-dashboard ontkoppelen",
+            "description": "Het dashboard \"{target}\" gekoppeld aan groep \"{group}\" staat in alleen-lezen YAML-modus. Koppelingen verwijderen uit deze groep?"
+          }
+        }
+      }
+    },
+    "person_no_user": {
+      "title": "Persoon zonder gebruikersaccount ({person})",
+      "description": "In groep \"{group}\" heeft entiteit {person} geen gekoppeld Home Assistant-gebruikersaccount: telt mee voor aanwezigheid, maar kan niet worden toegevoegd aan de zichtbaarheid van weergaven of kaarten."
+    },
+    "manual_user_condition": {
+      "title": "Handmatige gebruikersvoorwaarde gedetecteerd",
+      "description": "Item \"{item}\" heeft al een handmatig ingestelde gebruikerszichtbaarheidsvoorwaarde. Groupexa behoudt deze en voegt zijn eigen voorwaarde ernaast toe."
+    }
+  }
+}

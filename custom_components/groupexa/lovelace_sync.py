@@ -41,7 +41,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_point_in_time
+from homeassistant.helpers.event import async_call_later, async_track_point_in_time
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
@@ -74,6 +74,8 @@ from .const import (
     SIGNAL_SCHEDULE_UPDATED,
     STORAGE_KEY,
     STORAGE_VERSION,
+    SYNC_DEBOUNCE_DELAY,
+    TOUR_STORAGE_KEY,
     VIEW_SEP,
 )
 from .invite import InviteManager
@@ -318,6 +320,11 @@ class LovelaceSync:
         self.invites = InviteManager(hass)
         self.audit = AuditLogger(hass)
         self._unsub_schedule: CALLBACK_TYPE | None = None
+        self._unsub_debounce: CALLBACK_TYPE | None = None
+        self._tour_store: Store[dict[str, Any]] = Store(
+            hass, STORAGE_VERSION, TOUR_STORAGE_KEY
+        )
+        self._tour_seen: dict[str, bool] | None = None
         self._last_active_state: dict[str, bool] = {}
         self._handled_guest_expiries: set[tuple[str, str]] = set()
         self._migrating: bool = False
@@ -451,9 +458,49 @@ class LovelaceSync:
         return result
 
     # --------------------------------------------------------------- planif
+    async def async_is_tour_seen(self, user_id: str | None) -> bool:
+        """Indique si l'utilisateur a déjà terminé ou passé la visite guidée."""
+        if not user_id:
+            return True
+        if self._tour_seen is None:
+            raw = await self._tour_store.async_load()
+            self._tour_seen = (
+                dict(raw.get("users", {}))
+                if isinstance(raw, dict) and isinstance(raw.get("users"), dict)
+                else {}
+            )
+        return bool(self._tour_seen.get(user_id, False))
+
+    async def async_set_tour_seen(self, user_id: str, seen: bool = True) -> None:
+        """Enregistre côté serveur l'état de la visite guidée pour un utilisateur."""
+        await self.async_is_tour_seen(user_id)
+        assert self._tour_seen is not None
+        self._tour_seen[user_id] = bool(seen)
+        await self._tour_store.async_save({"users": self._tour_seen})
+
+    @callback
+    def cancel_debounce(self) -> None:
+        """Annule une resynchronisation groupée en attente."""
+        if self._unsub_debounce is not None:
+            self._unsub_debounce()
+            self._unsub_debounce = None
+
+    @callback
+    def request_sync(self, delay: float = SYNC_DEBOUNCE_DELAY) -> None:
+        """Regroupe (debounce) plusieurs demandes de resynchronisation rapprochées."""
+        self.cancel_debounce()
+
+        @callback
+        def _fire(_now: datetime) -> None:
+            self._unsub_debounce = None
+            self.hass.async_create_task(self.async_sync(), "groupexa_debounced_sync")
+
+        self._unsub_debounce = async_call_later(self.hass, max(0.0, delay), _fire)
+
     @callback
     def stop_scheduler(self) -> None:
-        """Annule le minuteur de prochaine bascule d horaire."""
+        """Annule les minuteurs de bascule horaire et de debounce."""
+        self.cancel_debounce()
         if self._unsub_schedule is not None:
             self._unsub_schedule()
             self._unsub_schedule = None
@@ -1331,7 +1378,7 @@ class LovelaceSync:
                             changed = True
                             result["restored_items"].append(effective_key)
 
-            if changed:
+            if changed and new_config != config:
                 backup = await self._async_backup(dashboard_path, config)
                 result["backups"].append(backup)
                 try:

@@ -1,0 +1,269 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Nuovo gruppo di persone",
+        "description": "Dai un nome al gruppo e scegli i suoi membri: utenti Home Assistant e/o persone (person.*). Le viste dei dashboard collegate si scelgono poi nelle opzioni del gruppo.",
+        "data": {
+          "name": "Nome del gruppo",
+          "users": "Utenti",
+          "persons": "Persone"
+        },
+        "data_description": {
+          "name": "Ad esempio: Famiglia, Giardiniere, Pulizie, Amici.",
+          "users": "Account utente Home Assistant che appartengono al gruppo.",
+          "persons": "Entità person.* che appartengono al gruppo. Sono collegate a un utente tramite il loro attributo user_id."
+        }
+      }
+    },
+    "error": {
+      "name_required": "Il nome del gruppo è obbligatorio."
+    },
+    "abort": {
+      "already_configured": "Questo gruppo esiste già. Eliminalo prima di ricrearlo.",
+      "name_required": "Il nome del gruppo è obbligatorio."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Gruppo {group}",
+        "description": "Modifica i membri del gruppo e le viste collegate. La visibilità di ogni vista collegata viene ricalcolata automaticamente (unione di tutti i gruppi collegati).",
+        "data": {
+          "users": "Utenti",
+          "persons": "Persone",
+          "views": "Viste collegate",
+          "icon": "Icona del gruppo",
+          "color": "Colore del gruppo"
+        },
+        "data_description": {
+          "views": "Viste dei dashboard in modalità storage. Formato: dashboard > vista.",
+          "users": "Account utente Home Assistant che appartengono al gruppo.",
+          "persons": "Entità person.* che appartengono al gruppo. Sono collegate a un utente tramite il loro attributo user_id.",
+          "icon": "Icona MDI mostrata nel pannello, nel sensore e nella scheda Lovelace.",
+          "color": "Colore esadecimale (es. #03a9f4) usato nel pannello e nella scheda Lovelace."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "present_members": {
+        "name": "Membri presenti",
+        "state_attributes": {
+          "group": {
+            "name": "Gruppo"
+          },
+          "members": {
+            "name": "Membri"
+          },
+          "member_names": {
+            "name": "Nomi dei membri"
+          },
+          "present": {
+            "name": "Membri presenti"
+          },
+          "member_count": {
+            "name": "Numero di membri"
+          },
+          "user_ids": {
+            "name": "ID utente"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "group_active": {
+        "name": "Gruppo attivo",
+        "state_attributes": {
+          "group": {
+            "name": "Gruppo"
+          },
+          "schedule_enabled": {
+            "name": "Orario attivo"
+          },
+          "start_date": {
+            "name": "Data di inizio"
+          },
+          "end_date": {
+            "name": "Data di fine"
+          },
+          "windows": {
+            "name": "Fasce orarie"
+          },
+          "next_change": {
+            "name": "Prossimo cambio"
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "sync": {
+      "name": "Sincronizza viste",
+      "description": "Ricalcola la visibilità di tutte le viste collegate ai gruppi."
+    },
+    "add_member": {
+      "name": "Aggiungi un membro",
+      "description": "Aggiunge un utente o una persona a un gruppo e aggiorna le viste collegate.",
+      "fields": {
+        "group": {
+          "name": "Gruppo",
+          "description": "Nome del gruppo (o il suo ID voce)."
+        },
+        "member": {
+          "name": "Membro",
+          "description": "Entità person.* o ID utente Home Assistant."
+        }
+      }
+    },
+    "remove_member": {
+      "name": "Rimuovi un membro",
+      "description": "Rimuove un utente o una persona da un gruppo e aggiorna le viste collegate.",
+      "fields": {
+        "group": {
+          "name": "Gruppo",
+          "description": "Nome del gruppo (o il suo ID voce)."
+        },
+        "member": {
+          "name": "Membro",
+          "description": "Entità person.* o ID utente Home Assistant."
+        }
+      }
+    },
+    "notify": {
+      "name": "Notifica un gruppo",
+      "description": "Invia una notifica ai dispositivi dei membri di un gruppo.",
+      "fields": {
+        "group": {
+          "name": "Gruppo",
+          "description": "Nome o ID voce del gruppo di destinazione."
+        },
+        "message": {
+          "name": "Messaggio",
+          "description": "Testo della notifica (supporta {group})."
+        },
+        "title": {
+          "name": "Titolo",
+          "description": "Titolo opzionale della notifica."
+        },
+        "notify_services": {
+          "name": "Servizi notify.*",
+          "description": "Elenco esplicito opzionale di servizi notify.*."
+        },
+        "data": {
+          "name": "Dati",
+          "description": "Dati aggiuntivi passati al servizio notify."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "group_not_found": {
+      "message": "Gruppo {group} non trovato."
+    },
+    "admin_required": {
+      "message": "Solo gli amministratori possono gestire gruppi e viste di Groupexa."
+    },
+    "backup_failed": {
+      "message": "Impossibile eseguire il backup del dashboard {dashboard}: {error}. Nessuna modifica scritta."
+    },
+    "save_failed": {
+      "message": "Impossibile salvare il dashboard {dashboard}: {error}."
+    },
+    "group_exists": {
+      "message": "Il gruppo \"{group}\" esiste già. Eliminalo prima di ricrearlo."
+    },
+    "name_required": {
+      "message": "Il nome del gruppo è obbligatorio."
+    },
+    "backup_not_found": {
+      "message": "Backup {filename} non trovato."
+    },
+    "backup_invalid": {
+      "message": "Il backup {filename} non è valido o non è leggibile."
+    },
+    "dashboard_not_found": {
+      "message": "Dashboard {dashboard} non trovato."
+    },
+    "dashboard_not_storage": {
+      "message": "Il dashboard {dashboard} non è in modalità storage."
+    },
+    "user_not_found": {
+      "message": "Utente {user} non trovato."
+    }
+  },
+  "selector": {
+    "labels": {
+      "options": {
+        "default_dashboard": "Dashboard predefinito",
+        "missing_view": "{view} (vista non trovata)",
+        "unknown_user": "{user} (utente non trovato)"
+      }
+    },
+    "skip_reason": {
+      "options": {
+        "dashboard_introuvable": "Dashboard non trovato",
+        "mode_yaml": "Dashboard YAML di sola lettura",
+        "config_absente": "Nessuna configurazione salvata",
+        "pas_de_vues": "Questo dashboard non contiene viste",
+        "vue_introuvable": "Vista non trovata"
+      }
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "first_arrived": "Primo membro arrivato",
+      "last_left": "Ultimo membro uscito",
+      "all_home": "Tutti i membri a casa",
+      "group_empty": "Gruppo vuoto (nessuno a casa)",
+      "group_activated": "Gruppo attivato",
+      "group_deactivated": "Gruppo disattivato",
+      "member_added": "Membro aggiunto al gruppo",
+      "member_removed": "Membro rimosso dal gruppo"
+    }
+  },
+  "issues": {
+    "missing_view": {
+      "title": "Vista collegata non trovata ({view})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Scollega vista mancante",
+            "description": "La vista \"{target}\" collegata al gruppo \"{group}\" non esiste più. Scollegarla da questo gruppo?"
+          }
+        }
+      }
+    },
+    "missing_item": {
+      "title": "Scheda o sezione gestita non trovata",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Scollega elemento mancante",
+            "description": "La scheda o sezione \"{target}\" collegata al gruppo \"{group}\" non è più presente. Scollegarla da questo gruppo?"
+          }
+        }
+      }
+    },
+    "yaml_dashboard": {
+      "title": "Impossibile gestire il dashboard YAML ({dashboard})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Scollega dashboard YAML",
+            "description": "Il dashboard \"{target}\" collegato al gruppo \"{group}\" è in modalità YAML di sola lettura. Rimuovere i collegamenti da questo gruppo?"
+          }
+        }
+      }
+    },
+    "person_no_user": {
+      "title": "Persona senza account utente ({person})",
+      "description": "Nel gruppo \"{group}\", l'entità {person} non ha un account utente Home Assistant collegato: conta per la presenza, ma non può essere aggiunta alla visibilità di viste o schede."
+    },
+    "manual_user_condition": {
+      "title": "Condizione utente manuale rilevata",
+      "description": "L'elemento \"{item}\" ha già una condizione di visibilità utente configurata manualmente. Groupexa la preserva e aggiunge la propria condizione accanto."
+    }
+  }
+}

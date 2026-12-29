@@ -179,6 +179,8 @@ class GroupexaPanel extends HTMLElement {
     this._lastCreatedInvite = null;
     this._wizard = null;
     this._bulk = null;
+    this._tourStep = null;
+    this._onKeyDownBound = (ev) => this._onKeyDown(ev);
     this._onPointerMoveBound = (ev) => this._onDragMove(ev);
     this._onPointerUpBound = (ev) => this._onDragEnd(ev);
     this._matrixMode = "group";
@@ -200,9 +202,11 @@ class GroupexaPanel extends HTMLElement {
       this._toastTimer = null;
     }
     this._cleanupDrag();
+    window.removeEventListener("keydown", this._onKeyDownBound);
   }
 
   connectedCallback() {
+    window.addEventListener("keydown", this._onKeyDownBound);
     loadTranslations().then((dict) => {
       this._i18n = dict || {};
       this._render();
@@ -256,7 +260,8 @@ class GroupexaPanel extends HTMLElement {
       this._hass?.locale?.language ||
       navigator.language ||
       "en";
-    return String(raw).toLowerCase().startsWith("fr") ? "fr" : "en";
+    const code = String(raw).toLowerCase().split("-")[0].split("_")[0];
+    return ["fr", "en", "de", "es", "it", "nl"].includes(code) ? code : "en";
   }
 
   _panelTitle(panel) {
@@ -302,6 +307,9 @@ class GroupexaPanel extends HTMLElement {
     try {
       const state = await this._callWS({ type: "groupexa/state" });
       this._applyState(state);
+      if (state && state.tour_seen === false && this._tourStep === null) {
+        this._tourStep = 0;
+      }
       if (this._activeTab === "home") {
         this._fetchHistory(this._historyRange);
       }
@@ -974,6 +982,99 @@ class GroupexaPanel extends HTMLElement {
     this._render();
   }
 
+
+  _tourSteps() {
+    return [
+      { tab: "home", titleKey: "tour_1_title", bodyKey: "tour_1_body" },
+      { tab: "groups", titleKey: "tour_2_title", bodyKey: "tour_2_body" },
+      { tab: "matrix", titleKey: "tour_3_title", bodyKey: "tour_3_body" },
+      { tab: "preview", titleKey: "tour_4_title", bodyKey: "tour_4_body" },
+      { tab: "backups", titleKey: "tour_5_title", bodyKey: "tour_5_body" },
+    ];
+  }
+
+  _startTour() {
+    this._modal = null;
+    this._tourStep = 0;
+    this._activeTab = "home";
+    this._render();
+    this._focusDialog();
+  }
+
+  async _finishTour() {
+    this._tourStep = null;
+    this._render();
+    try {
+      await this._callWS({ type: "groupexa/tour/complete", seen: true });
+      if (this._state) this._state.tour_seen = true;
+    } catch (_err) {
+      // ignore
+    }
+  }
+
+  _focusDialog() {
+    requestAnimationFrame(() => {
+      const dlg = this.shadowRoot?.querySelector('[role="dialog"]');
+      const focusable = dlg?.querySelector("button, input, select, textarea, [tabindex]:not([tabindex='-1'])");
+      if (focusable && typeof focusable.focus === "function") focusable.focus();
+    });
+  }
+
+  _onKeyDown(ev) {
+    const root = this.shadowRoot;
+    if (!root) return;
+    const dlg = root.querySelector('[role="dialog"]');
+    if (!dlg) return;
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      if (this._tourStep !== null) {
+        this._finishTour();
+      } else if (this._modal) {
+        this._modal = null;
+        this._render();
+      }
+      return;
+    }
+    if (ev.key === "Tab") {
+      const nodes = [...dlg.querySelectorAll("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])")];
+      if (!nodes.length) return;
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      const active = root.activeElement;
+      if (ev.shiftKey && (active === first || !dlg.contains(active))) {
+        ev.preventDefault();
+        last.focus();
+      } else if (!ev.shiftKey && active === last) {
+        ev.preventDefault();
+        first.focus();
+      }
+    }
+  }
+
+  _renderTour() {
+    if (this._tourStep === null) return "";
+    const steps = this._tourSteps();
+    const idx = Math.max(0, Math.min(this._tourStep, steps.length - 1));
+    const step = steps[idx];
+    const isLast = idx === steps.length - 1;
+    return `
+      <div class="modal-backdrop" id="gx-tour-backdrop">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="gx-tour-title">
+          <div class="tour-head">
+            <span class="pill ok">${escapeHtml(this._t("tour_step_counter", { current: idx + 1, total: steps.length }))}</span>
+            <button type="button" class="btn small" id="gx-tour-skip">${escapeHtml(this._t("tour_skip"))}</button>
+          </div>
+          <h3 id="gx-tour-title" style="margin:8px 0 6px">${escapeHtml(this._t(step.titleKey))}</h3>
+          <p class="tour-body">${escapeHtml(this._t(step.bodyKey))}</p>
+          <div class="modal-actions">
+            ${idx > 0 ? `<button type="button" class="btn" id="gx-tour-prev">${escapeHtml(this._t("tour_prev"))}</button>` : ""}
+            <button type="button" class="btn primary" id="gx-tour-next">${escapeHtml(this._t(isLast ? "tour_finish" : "tour_next"))}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   _renderGroupsTab() {
     const groups = this._state?.groups || [];
     const users = this._state?.users || [];
@@ -1237,7 +1338,7 @@ class GroupexaPanel extends HTMLElement {
         </div>
 
         <div class="filter-bar card">
-          <input type="search" id="gx-search" class="text-input" placeholder="${escapeHtml(this._t("search_placeholder"))}" value="${escapeHtml(this._searchQuery)}" />
+          <input type="search" id="gx-search" class="text-input" aria-label="${escapeHtml(this._t("search_placeholder"))}" placeholder="${escapeHtml(this._t("search_placeholder"))}" value="${escapeHtml(this._searchQuery)}" />
           <div class="filter-pills">
             <button type="button" class="btn small ${this._filterMode === "all" ? "primary" : ""}" data-filter-mode="all">${escapeHtml(this._t("filter_all"))}</button>
             <button type="button" class="btn small ${this._filterMode === "managed" ? "primary" : ""}" data-filter-mode="managed">${escapeHtml(this._t("filter_managed"))}</button>
@@ -1279,7 +1380,7 @@ class GroupexaPanel extends HTMLElement {
 
     return `
       <div class="layout">
-        <aside class="sidebar-list card">
+        <aside class="sidebar-list card" aria-label="${escapeHtml(this._t("tab_groups"))}">
           ${listHtml}
           <div class="drop-remove-zone" data-drop-remove="1">${escapeHtml(this._t("drop_remove"))}</div>
           <div class="sidebar-tools">
@@ -1288,7 +1389,7 @@ class GroupexaPanel extends HTMLElement {
             <input type="file" id="gx-import-file" accept="application/json,.json" style="display:none" />
           </div>
         </aside>
-        <main class="editor">${editorHtml}</main>
+        <div class="editor" role="region" aria-label="${escapeHtml(this._t("tab_groups"))}">${editorHtml}</div>
       </div>
     `;
   }
@@ -1326,7 +1427,7 @@ class GroupexaPanel extends HTMLElement {
             <h4>${escapeHtml(this._t("appearance_color"))}</h4>
             <div class="palette">
               ${swatches}
-              <input type="color" id="gx-color-input" value="${escapeHtml(color)}" />
+              <input type="color" id="gx-color-input" aria-label="${escapeHtml(this._t("appearance_color"))}" value="${escapeHtml(color)}" />
             </div>
           </div>
           <div>
@@ -2084,7 +2185,7 @@ class GroupexaPanel extends HTMLElement {
       }
       return `
         <div class="modal-backdrop" id="gx-modal-backdrop">
-          <div class="modal modal-wide" role="dialog" aria-modal="true">
+          <div class="modal modal-wide" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
             <h3>${escapeHtml(title)}</h3>
             <div class="modal-body">${body}</div>
             <div class="modal-actions">
@@ -2124,7 +2225,7 @@ class GroupexaPanel extends HTMLElement {
         : "";
       return `
         <div class="modal-backdrop" id="gx-modal-backdrop">
-          <div class="modal modal-wide" role="dialog" aria-modal="true">
+          <div class="modal modal-wide" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
             <h3>${escapeHtml(title)}</h3>
             <div class="modal-body">
               <div class="split">
@@ -2175,7 +2276,7 @@ class GroupexaPanel extends HTMLElement {
 
     return `
       <div class="modal-backdrop" id="gx-modal-backdrop">
-        <div class="modal" role="dialog" aria-modal="true">
+        <div class="modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
           <h3>${escapeHtml(title)}</h3>
           <div class="modal-body">${body}</div>
           <div class="modal-actions">
@@ -2704,6 +2805,37 @@ cd /workspace/groupexa && git diff --stat
         .wiz-step-lbl { font-size: 12px; font-weight: 600; color: var(--primary-color, #03a9f4); margin-bottom: 8px; }
         .bulk-diff { font-size: 12px; padding: 4px 8px; border-radius: 6px; background: rgba(76, 175, 80, 0.12); margin-bottom: 4px; }
 
+
+        /* Accessibilité AA, contrastes, focus visible & reduced-motion (0.6.0) */
+        :host {
+          --gx-accent: #006494;
+          --gx-accent-hover: #004e75;
+          --gx-muted: #4b5563;
+        }
+        .topbar { background: var(--gx-accent) !important; color: #fff !important; }
+        .topbar .subtitle { color: rgba(255, 255, 255, 0.94) !important; }
+        .btn.primary, .hdr-btn.primary { background: var(--gx-accent) !important; color: #fff !important; border-color: var(--gx-accent) !important; }
+        .btn.primary:hover, .hdr-btn.primary:hover { background: var(--gx-accent-hover) !important; }
+        .hdr-btn { color: #fff !important; background: rgba(0, 0, 0, 0.22) !important; border: 1px solid rgba(255, 255, 255, 0.45) !important; }
+        .hdr-btn.primary { background: #ffffff !important; color: var(--gx-accent) !important; border-color: #ffffff !important; font-weight: 700; }
+        .tour-q-btn { width: 34px; height: 34px; padding: 0 !important; border-radius: 50% !important; font-weight: 700; font-size: 16px; justify-content: center; }
+        .tab.active { color: var(--gx-accent) !important; border-bottom-color: var(--gx-accent) !important; }
+        .tab { color: var(--primary-text-color, #1f2937); }
+        .hint, .home-meta, .sub-id, .muted-text { color: var(--gx-muted) !important; }
+        .gx-avatar-txt { background: var(--gx-accent) !important; color: #fff !important; font-weight: 700; }
+        .home-ava.away { opacity: 1 !important; filter: none !important; }
+        .home-ava.away .gx-avatar-txt { background: #525b66 !important; color: #fff !important; }
+        .pill { background: #e5e7eb; color: #1f2937 !important; font-weight: 600; }
+        .pill.ok { background: #dcfce7 !important; color: #14532d !important; }
+        .pill.warn { background: #ffedd5 !important; color: #7c2d12 !important; }
+        .pill.danger { background: #fee2e2 !important; color: #7f1d1d !important; }
+        .tour-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .tour-body { font-size: 14px; line-height: 1.5; margin: 6px 0 12px; color: var(--primary-text-color, #1f2937); }
+        :focus-visible { outline: 2px solid var(--gx-accent); outline-offset: 2px; }
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after { transition: none !important; animation: none !important; }
+        }
+
         .sidebar-tools { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--divider-color, rgba(127, 127, 127, 0.2)); }
       </style>
 
@@ -2735,13 +2867,14 @@ cd /workspace/groupexa && git diff --stat
                   this._t("btn_new_group"),
                   true
                 ) +
+                '<button type="button" class="hdr-btn tour-q-btn" id="gx-tour-btn" aria-label="' + escapeHtml(this._t("btn_tour")) + '" title="' + escapeHtml(this._t("btn_tour")) + '">?</button>' +
                 "</div>"
               : ""
           )}
         </div>
       </header>
 
-      <div class="container">
+      <main class="container">
         <div class="warning">
           <strong>${escapeHtml(this._t("security_warning_title"))}</strong>
           ${escapeHtml(this._t("security_warning_body"))}
@@ -2750,32 +2883,23 @@ cd /workspace/groupexa && git diff --stat
         ${
           isAdmin
             ? `
-          <nav class="tabs">
-            <button class="tab ${this._activeTab === "home" ? "active" : ""}" data-tab="home">${escapeHtml(this._t("tab_home"))}</button>
-            <button class="tab ${
-              this._activeTab === "groups" ? "active" : ""
-            }" data-tab="groups">${escapeHtml(this._t("tab_groups"))}</button>
-            <button class="tab ${
-              this._activeTab === "matrix" ? "active" : ""
-            }" data-tab="matrix">${escapeHtml(this._t("tab_matrix"))}</button>
-            <button class="tab ${
-              this._activeTab === "preview" ? "active" : ""
-            }" data-tab="preview">${escapeHtml(this._t("tab_preview"))}</button>
-            <button class="tab ${
-              this._activeTab === "backups" ? "active" : ""
-            }" data-tab="backups">${escapeHtml(this._t("tab_backups"))}</button>
-            <button class="tab ${
-              this._activeTab === "audit" ? "active" : ""
-            }" data-tab="audit">${escapeHtml(this._t("tab_audit"))}</button>
-          </nav>
+          <div class="tabs" role="tablist" aria-label="Groupexa">
+            <button type="button" role="tab" aria-selected="${this._activeTab === "home" ? "true" : "false"}" class="tab ${this._activeTab === "home" ? "active" : ""}" data-tab="home">${escapeHtml(this._t("tab_home"))}</button>
+            <button type="button" role="tab" aria-selected="${this._activeTab === "groups" ? "true" : "false"}" class="tab ${this._activeTab === "groups" ? "active" : ""}" data-tab="groups">${escapeHtml(this._t("tab_groups"))}</button>
+            <button type="button" role="tab" aria-selected="${this._activeTab === "matrix" ? "true" : "false"}" class="tab ${this._activeTab === "matrix" ? "active" : ""}" data-tab="matrix">${escapeHtml(this._t("tab_matrix"))}</button>
+            <button type="button" role="tab" aria-selected="${this._activeTab === "preview" ? "true" : "false"}" class="tab ${this._activeTab === "preview" ? "active" : ""}" data-tab="preview">${escapeHtml(this._t("tab_preview"))}</button>
+            <button type="button" role="tab" aria-selected="${this._activeTab === "backups" ? "true" : "false"}" class="tab ${this._activeTab === "backups" ? "active" : ""}" data-tab="backups">${escapeHtml(this._t("tab_backups"))}</button>
+            <button type="button" role="tab" aria-selected="${this._activeTab === "audit" ? "true" : "false"}" class="tab ${this._activeTab === "audit" ? "active" : ""}" data-tab="audit">${escapeHtml(this._t("tab_audit"))}</button>
+          </div>
         `
             : ""
         }
 
         ${bodyHtml}
-      </div>
+      </main>
 
       ${this._renderModal()}
+      ${this._renderTour()}
       ${toastHtml}
     `;
 
@@ -2837,6 +2961,44 @@ cd /workspace/groupexa && git diff --stat
       });
     });
 
+
+
+    // Guided tour controls
+    root.getElementById("gx-tour-btn")?.addEventListener("click", () => this._startTour());
+    root.getElementById("gx-tour-skip")?.addEventListener("click", () => this._finishTour());
+    root.getElementById("gx-tour-prev")?.addEventListener("click", () => {
+      if (this._tourStep !== null && this._tourStep > 0) {
+        this._tourStep -= 1;
+        this._activeTab = this._tourSteps()[this._tourStep].tab;
+        this._render();
+        this._focusDialog();
+      }
+    });
+    root.getElementById("gx-tour-next")?.addEventListener("click", () => {
+      const steps = this._tourSteps();
+      if (this._tourStep === null) return;
+      if (this._tourStep + 1 >= steps.length) {
+        this._finishTour();
+      } else {
+        this._tourStep += 1;
+        this._activeTab = steps[this._tourStep].tab;
+        this._render();
+        this._focusDialog();
+      }
+    });
+
+    // Keyboard navigation for tablist (ArrowLeft / ArrowRight)
+    const tabBtns = [...root.querySelectorAll('[role="tab"]')];
+    tabBtns.forEach((btn, i) => {
+      btn.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+          ev.preventDefault();
+          const next = tabBtns[(i + (ev.key === "ArrowRight" ? 1 : -1) + tabBtns.length) % tabBtns.length];
+          next.click();
+          next.focus();
+        }
+      });
+    });
 
     // Home tab actions
     root.querySelectorAll("[data-open-group]").forEach((el) => {

@@ -96,7 +96,9 @@ async def _async_send_translated_error(
     connection.send_error(msg_id, code, message)
 
 
-async def _async_build_state(hass: HomeAssistant) -> dict[str, Any]:
+async def _async_build_state(
+    hass: HomeAssistant, user_id: str | None = None
+) -> dict[str, Any]:
     """Construit l'état complet consommé par le panneau latéral."""
     manager = _manager(hass)
 
@@ -226,6 +228,7 @@ async def _async_build_state(hass: HomeAssistant) -> dict[str, Any]:
         "backups": backups,
         "audit": audit_entries,
         "invites": all_invites,
+        "tour_seen": await manager.async_is_tour_seen(user_id),
         "last_sync": manager.last_result,
     }
 
@@ -252,6 +255,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_invite_create)
     websocket_api.async_register_command(hass, ws_invite_revoke)
     websocket_api.async_register_command(hass, ws_invite_list)
+    websocket_api.async_register_command(hass, ws_tour_complete)
 
 
 @websocket_api.require_admin
@@ -263,7 +267,9 @@ async def ws_get_state(
     msg: dict[str, Any],
 ) -> None:
     """Retourne l'état complet consommé par le panneau."""
-    connection.send_result(msg["id"], await _async_build_state(hass))
+    connection.send_result(
+        msg["id"], await _async_build_state(hass, connection.user.id)
+    )
 
 
 @websocket_api.require_admin
@@ -1450,3 +1456,21 @@ async def ws_invite_list(
     """Liste les invitations (métadonnées sans jeton)."""
     invites = await _manager(hass).invites.async_list_invites(msg.get("entry_id"))
     connection.send_result(msg["id"], {"invites": invites})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/tour/complete",
+        vol.Optional("seen", default=True): cv.boolean,
+    }
+)
+@websocket_api.async_response
+async def ws_tour_complete(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Enregistre côté serveur que l'utilisateur a vu/passé la visite guidée."""
+    await _manager(hass).async_set_tour_seen(connection.user.id, bool(msg["seen"]))
+    connection.send_result(msg["id"], {"tour_seen": bool(msg["seen"])})

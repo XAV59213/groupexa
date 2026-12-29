@@ -1,0 +1,269 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Nuevo grupo de personas",
+        "description": "Asigna un nombre al grupo y elige sus miembros: usuarios de Home Assistant y/o personas (person.*). Las vistas de paneles vinculadas se eligen después en las opciones del grupo.",
+        "data": {
+          "name": "Nombre del grupo",
+          "users": "Usuarios",
+          "persons": "Personas"
+        },
+        "data_description": {
+          "name": "Por ejemplo: Familia, Jardinero, Limpieza, Amigos.",
+          "users": "Cuentas de usuario de Home Assistant que pertenecen al grupo.",
+          "persons": "Entidades person.* que pertenecen al grupo. Se asocian a un usuario mediante su atributo user_id."
+        }
+      }
+    },
+    "error": {
+      "name_required": "El nombre del grupo es obligatorio."
+    },
+    "abort": {
+      "already_configured": "Este grupo ya existe. Elimínalo primero para volver a crearlo.",
+      "name_required": "El nombre del grupo es obligatorio."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Grupo {group}",
+        "description": "Modifica los miembros del grupo y las vistas vinculadas. La visibilidad de cada vista vinculada se recalcula automáticamente (unión de todos los grupos vinculados).",
+        "data": {
+          "users": "Usuarios",
+          "persons": "Personas",
+          "views": "Vistas vinculadas",
+          "icon": "Icono del grupo",
+          "color": "Color del grupo"
+        },
+        "data_description": {
+          "views": "Vistas de paneles en modo almacenamiento. Formato: panel > vista.",
+          "users": "Cuentas de usuario de Home Assistant que pertenecen al grupo.",
+          "persons": "Entidades person.* que pertenecen al grupo. Se asocian a un usuario mediante su atributo user_id.",
+          "icon": "Icono MDI mostrado en el panel, el sensor y la tarjeta Lovelace.",
+          "color": "Color hexadecimal (p. ej. #03a9f4) usado en el panel y la tarjeta Lovelace."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "present_members": {
+        "name": "Miembros presentes",
+        "state_attributes": {
+          "group": {
+            "name": "Grupo"
+          },
+          "members": {
+            "name": "Miembros"
+          },
+          "member_names": {
+            "name": "Nombres de los miembros"
+          },
+          "present": {
+            "name": "Miembros presentes"
+          },
+          "member_count": {
+            "name": "Número de miembros"
+          },
+          "user_ids": {
+            "name": "IDs de usuario"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "group_active": {
+        "name": "Grupo activo",
+        "state_attributes": {
+          "group": {
+            "name": "Grupo"
+          },
+          "schedule_enabled": {
+            "name": "Horario activado"
+          },
+          "start_date": {
+            "name": "Fecha de inicio"
+          },
+          "end_date": {
+            "name": "Fecha de fin"
+          },
+          "windows": {
+            "name": "Franjas horarias"
+          },
+          "next_change": {
+            "name": "Próximo cambio"
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "sync": {
+      "name": "Sincronizar vistas",
+      "description": "Recalcula la visibilidad de todas las vistas vinculadas a los grupos."
+    },
+    "add_member": {
+      "name": "Añadir un miembro",
+      "description": "Añade un usuario o una persona a un grupo y actualiza las vistas vinculadas.",
+      "fields": {
+        "group": {
+          "name": "Grupo",
+          "description": "Nombre del grupo (o su ID de entrada)."
+        },
+        "member": {
+          "name": "Miembro",
+          "description": "Entidad person.* o ID de usuario de Home Assistant."
+        }
+      }
+    },
+    "remove_member": {
+      "name": "Quitar un miembro",
+      "description": "Quita un usuario o una persona de un grupo y actualiza las vistas vinculadas.",
+      "fields": {
+        "group": {
+          "name": "Grupo",
+          "description": "Nombre del grupo (o su ID de entrada)."
+        },
+        "member": {
+          "name": "Miembro",
+          "description": "Entidad person.* o ID de usuario de Home Assistant."
+        }
+      }
+    },
+    "notify": {
+      "name": "Notificar a un grupo",
+      "description": "Envía una notificación a los dispositivos de los miembros de un grupo.",
+      "fields": {
+        "group": {
+          "name": "Grupo",
+          "description": "Nombre o ID de entrada del grupo de destino."
+        },
+        "message": {
+          "name": "Mensaje",
+          "description": "Texto de la notificación (admite {group})."
+        },
+        "title": {
+          "name": "Título",
+          "description": "Título opcional de la notificación."
+        },
+        "notify_services": {
+          "name": "Servicios notify.*",
+          "description": "Lista explícita opcional de servicios notify.*."
+        },
+        "data": {
+          "name": "Datos",
+          "description": "Datos adicionales enviados al servicio notify."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "group_not_found": {
+      "message": "Grupo {group} no encontrado."
+    },
+    "admin_required": {
+      "message": "Solo los administradores pueden gestionar los grupos y vistas de Groupexa."
+    },
+    "backup_failed": {
+      "message": "No se pudo respaldar el panel {dashboard}: {error}. No se escribió ningún cambio."
+    },
+    "save_failed": {
+      "message": "No se pudo guardar el panel {dashboard}: {error}."
+    },
+    "group_exists": {
+      "message": "El grupo \"{group}\" ya existe. Elimínalo primero para volver a crearlo."
+    },
+    "name_required": {
+      "message": "El nombre del grupo es obligatorio."
+    },
+    "backup_not_found": {
+      "message": "Copia de seguridad {filename} no encontrada."
+    },
+    "backup_invalid": {
+      "message": "La copia de seguridad {filename} no es válida o no se puede leer."
+    },
+    "dashboard_not_found": {
+      "message": "Panel {dashboard} no encontrado."
+    },
+    "dashboard_not_storage": {
+      "message": "El panel {dashboard} no está en modo almacenamiento."
+    },
+    "user_not_found": {
+      "message": "Usuario {user} no encontrado."
+    }
+  },
+  "selector": {
+    "labels": {
+      "options": {
+        "default_dashboard": "Panel predeterminado",
+        "missing_view": "{view} (vista no encontrada)",
+        "unknown_user": "{user} (usuario no encontrado)"
+      }
+    },
+    "skip_reason": {
+      "options": {
+        "dashboard_introuvable": "Panel no encontrado",
+        "mode_yaml": "Panel YAML de solo lectura",
+        "config_absente": "Sin configuración guardada",
+        "pas_de_vues": "Este panel no contiene vistas",
+        "vue_introuvable": "Vista no encontrada"
+      }
+    }
+  },
+  "device_automation": {
+    "trigger_type": {
+      "first_arrived": "Primer miembro llegó",
+      "last_left": "Último miembro salió",
+      "all_home": "Todos los miembros en casa",
+      "group_empty": "Grupo vacío (nadie en casa)",
+      "group_activated": "Grupo activado",
+      "group_deactivated": "Grupo desactivado",
+      "member_added": "Miembro añadido al grupo",
+      "member_removed": "Miembro quitado del grupo"
+    }
+  },
+  "issues": {
+    "missing_view": {
+      "title": "Vista vinculada no encontrada ({view})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Desvincular vista faltante",
+            "description": "La vista \"{target}\" vinculada al grupo \"{group}\" ya no existe. ¿Desvincularla de este grupo?"
+          }
+        }
+      }
+    },
+    "missing_item": {
+      "title": "Tarjeta o sección gestionada no encontrada",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Desvincular elemento faltante",
+            "description": "La tarjeta o sección \"{target}\" vinculada al grupo \"{group}\" ya no se encuentra. ¿Desvincularla de este grupo?"
+          }
+        }
+      }
+    },
+    "yaml_dashboard": {
+      "title": "No se puede gestionar el panel YAML ({dashboard})",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Desvincular panel YAML",
+            "description": "El panel \"{target}\" vinculado al grupo \"{group}\" está en modo YAML de solo lectura. ¿Quitar sus vínculos de este grupo?"
+          }
+        }
+      }
+    },
+    "person_no_user": {
+      "title": "Persona sin cuenta de usuario ({person})",
+      "description": "En el grupo \"{group}\", la entidad {person} no tiene una cuenta de usuario de Home Assistant vinculada: cuenta para la presencia, pero no puede añadirse a la visibilidad de vistas o tarjetas."
+    },
+    "manual_user_condition": {
+      "title": "Condición de usuario manual detectada",
+      "description": "El elemento \"{item}\" ya tiene una condición de visibilidad de usuario configurada manualmente. Groupexa la conserva y añade su propia condición junto a ella."
+    }
+  }
+}
