@@ -124,6 +124,8 @@ data:
 ## 🧭 Menu de gauche (barre latérale) et règle administrateur
 
 - **Menu de gauche par groupe (optionnel, non géré par défaut)** : dans le panneau **Groupexa**, chaque groupe dispose d'une section *Menu de gauche* permettant de cocher les entrées visibles pour ses membres non administrateurs.
+- **Réglage dans le panneau** : activez **Gérer le menu de gauche de ce groupe**. Coché = visible pour les membres ; décoché = masqué. Les boutons **Tout cocher** et **Tout décocher** modifient la sélection, à valider avec **Enregistrer**. Les panneaux réservés aux administrateurs, dont Supervisor, sont grisés.
+- **Add-ons Ingress** : leurs identifiants (par exemple `zigbee2mqtt`, `zigbee2mqtt_edge`, `ccab4aaf_frigate-proxy`) sont inscrits dans `hiddenPanels` lorsqu'ils sont décochés. Si un panneau apparaît après le démarrage, le menu géré est resynchronisé automatiquement.
 - **Union multi-groupes** : si un utilisateur non-admin appartient à plusieurs groupes gérant la barre latérale, il voit l'**union** des panneaux autorisés par ces groupes.
 - **Méthode serveur temps réel** : Groupexa passe par le stockage utilisateur officiel du composant `frontend` (`async_user_store(hass, user_id)`, clé `sidebar`, fichier `.storage/frontend.user_data_<user_id>`), ce qui persiste `hiddenPanels` et notifie immédiatement les navigateurs abonnés via WebSocket.
 - **Sauvegarde et restauration** : l'état d'origine du menu de chaque utilisateur est conservé dans `.storage/groupexa.sidebar_originals` (restauré dès qu'il n'est plus géré) et une copie horodatée est enregistrée dans `<config>/groupexa_backups/` avant chaque écriture.

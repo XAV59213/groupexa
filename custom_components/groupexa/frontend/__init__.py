@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import logging
 from pathlib import Path
 
@@ -75,8 +76,17 @@ async def async_register_panel(hass: HomeAssistant) -> bool:
 
         await _ensure_static_path(hass)
         ver = await _panel_version(hass)
+        # Les versions récentes de HA ajoutent elles-mêmes les marges iOS,
+        # sauf si le panneau déclare les gérer. Rester compatible avec 2026.2.
+        extra = {}
+        if (
+            "handle_safe_area"
+            in inspect.signature(panel_custom.async_register_panel).parameters
+        ):
+            extra["handle_safe_area"] = True
         await panel_custom.async_register_panel(
             hass,
+            **extra,
             webcomponent_name=PANEL_COMPONENT_NAME,
             frontend_url_path=PANEL_URL_PATH,
             sidebar_title=PANEL_TITLE,

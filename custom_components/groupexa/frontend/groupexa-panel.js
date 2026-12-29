@@ -95,10 +95,19 @@ class GroupexaPanel extends HTMLElement {
   }
 
   set narrow(value) {
-    this._narrow = Boolean(value);
-    const menuBtn = this.shadowRoot?.querySelector("ha-menu-button");
-    if (menuBtn) {
-      menuBtn.narrow = this._narrow;
+    const next = Boolean(value);
+    if (next === this._narrow) return;
+    const input = this.shadowRoot?.getElementById("gx-modal-input");
+    const draftName = input ? input.value : null;
+    const focused = input && this.shadowRoot.activeElement === input;
+    this._narrow = next;
+    if (this.isConnected) {
+      this._render();
+      const restored = this.shadowRoot.getElementById("gx-modal-input");
+      if (restored && draftName !== null) {
+        restored.value = draftName;
+        if (focused) restored.focus();
+      }
     }
   }
 
@@ -526,62 +535,71 @@ class GroupexaPanel extends HTMLElement {
     `;
   }
 
+  _renderHeaderButton(id, icon, label, primary) {
+    const disabled = this._busy ? "disabled" : "";
+    const safeLabel = escapeHtml(label);
+    if (this._narrow) {
+      return '<button type="button" class="btn header-icon-btn ' + (primary ? "primary" : "") +
+        '" id="' + id + '" title="' + safeLabel + '" aria-label="' + safeLabel + '" ' + disabled + ">" +
+        '<ha-icon icon="' + icon + '" aria-hidden="true"></ha-icon></button>';
+    }
+    return '<button type="button" class="btn ' + (primary ? "primary" : "") +
+      '" id="' + id + '" title="' + safeLabel + '" ' + disabled + ">" +
+      (primary ? "+ " : "") + safeLabel + "</button>";
+  }
+
   _renderSidebarEditorSection() {
-    const allPanels = (this._state?.sidebar_panels || []).filter(
-      (p) => !p.require_admin
-    );
+    const panels = this._state?.sidebar_panels || [];
+    const allPanels = panels.filter((p) => !p.require_admin);
+    const adminPanels = panels.filter((p) => p.require_admin);
     const managed = Boolean(this._draft?.sidebar_managed);
-    const managedChecked = managed ? "checked" : "";
+
+    const row = (p, adminOnly = false) => {
+      const checked = !adminOnly && this._draft.sidebar_panels.has(p.url_path)
+        ? "checked"
+        : "";
+      const iconHtml = p.icon
+        ? '<ha-icon icon="' + escapeHtml(p.icon) + '" class="panel-icon"></ha-icon>'
+        : "";
+      return '<label class="check-row sidebar-check ' + (adminOnly ? "disabled" : "") + '">' +
+        '<input type="checkbox" ' + (adminOnly ? "disabled" : 'data-kind="sidebar_panel"') +
+        ' value="' + escapeHtml(p.url_path) + '" ' + checked + " />" +
+        iconHtml +
+        '<span class="sidebar-panel-text"><span class="check-label">' +
+        escapeHtml(this._panelTitle(p)) + '</span><span class="sub-id">' +
+        escapeHtml(p.url_path) + "</span>" +
+        (adminOnly
+          ? '<span class="sub-id sidebar-admin-note">' + escapeHtml(this._t("sidebar_admin_only")) + "</span>"
+          : "") +
+        "</span></label>";
+    };
+
     let bodyHtml = "";
     if (!managed) {
-      bodyHtml = `<div class="hint">${escapeHtml(
-        this._t("sidebar_unmanaged_hint")
-      )}</div>`;
-    } else if (!allPanels.length) {
-      bodyHtml = `<div class="muted-text">${escapeHtml(
-        this._t("sidebar_no_panels")
-      )}</div>`;
+      bodyHtml = '<div class="hint">' + escapeHtml(this._t("sidebar_unmanaged_hint")) + "</div>";
     } else {
-      const checks = allPanels
-        .map((p) => {
-          const checked = this._draft.sidebar_panels.has(p.url_path)
-            ? "checked"
-            : "";
-          const iconHtml = p.icon
-            ? `<ha-icon icon="${escapeHtml(p.icon)}" class="panel-icon"></ha-icon>`
-            : "";
-          return `
-            <label class="check-row">
-              <input type="checkbox" data-kind="sidebar_panel" value="${escapeHtml(
-                p.url_path
-              )}" ${checked} />
-              ${iconHtml}
-              <span class="check-label">${escapeHtml(
-                this._panelTitle(p)
-              )}</span>
-              <span class="sub-id">${escapeHtml(p.url_path)}</span>
-            </label>
-          `;
-        })
-        .join("");
-      bodyHtml = `
-        <div class="hint">${escapeHtml(this._t("sidebar_managed_hint"))}</div>
-        <div class="check-list">${checks}</div>
-      `;
+      const checks = allPanels.length
+        ? '<div class="sidebar-bulk">' +
+          '<button type="button" class="btn" id="gx-sidebar-all" ' + (this._busy ? "disabled" : "") + ">" +
+          escapeHtml(this._t("sidebar_check_all")) + "</button>" +
+          '<button type="button" class="btn" id="gx-sidebar-none" ' + (this._busy ? "disabled" : "") + ">" +
+          escapeHtml(this._t("sidebar_uncheck_all")) + "</button></div>" +
+          '<div class="check-list">' + allPanels.map((p) => row(p)).join("") + "</div>"
+        : '<div class="muted-text">' + escapeHtml(this._t("sidebar_no_panels")) + "</div>";
+      const admins = adminPanels.length
+        ? '<div class="sidebar-admin check-list">' + adminPanels.map((p) => row(p, true)).join("") + "</div>"
+        : "";
+      bodyHtml = '<div class="hint">' + escapeHtml(this._t("sidebar_managed_hint")) + "</div>" + checks + admins;
     }
 
-    return `
-      <section class="card">
-        <h3>${escapeHtml(this._t("section_sidebar"))}</h3>
-        <label class="check-row toggle-row">
-          <input type="checkbox" id="gx-sidebar-managed" ${managedChecked} />
-          <span class="check-label"><strong>${escapeHtml(
-            this._t("sidebar_manage_toggle")
-          )}</strong></span>
-        </label>
-        ${bodyHtml}
-      </section>
-    `;
+    return '<section class="card">' +
+      "<h3>" + escapeHtml(this._t("section_sidebar")) + "</h3>" +
+      '<label class="sidebar-switch ' + (managed ? "enabled" : "") + '"><span>' +
+      escapeHtml(this._t("sidebar_manage_toggle")) + "</span>" +
+      '<input type="checkbox" role="switch" id="gx-sidebar-managed" aria-checked="' + managed + '" ' +
+      (managed ? "checked" : "") + " /></label>" +
+      '<p class="sidebar-rule">' + escapeHtml(this._t("sidebar_check_rule")) + "</p>" +
+      bodyHtml + "</section>";
   }
 
   _renderMatrixTab() {
@@ -948,30 +966,96 @@ class GroupexaPanel extends HTMLElement {
       <style>
         :host {
           display: block;
+          width: 100%;
           min-height: 100vh;
           background: var(--primary-background-color, #fafafa);
           color: var(--primary-text-color, #212121);
           font-family: var(--paper-font-body1_-_font-family, Roboto, sans-serif);
           box-sizing: border-box;
+          --gx-safe-top: max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
+          --gx-safe-bottom: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
+          --gx-safe-left: var(--safe-area-content-inset-left, max(var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px)));
+          --gx-safe-right: var(--safe-area-content-inset-right, max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px)));
         }
         * { box-sizing: border-box; }
         .topbar {
+          position: -webkit-sticky;
+          position: sticky;
+          top: 0;
+          z-index: 20;
+          width: 100%;
+          flex-shrink: 0;
+          padding-top: var(--gx-safe-top);
+          padding-left: var(--gx-safe-left);
+          padding-right: var(--gx-safe-right);
+          background-color: var(--primary-background-color, #fafafa);
+          background-image: linear-gradient(
+            var(--app-header-background-color, var(--primary-background-color, #fafafa)),
+            var(--app-header-background-color, var(--primary-background-color, #fafafa))
+          );
+          color: var(--app-header-text-color, var(--primary-text-color, #212121));
+          border-bottom: var(--app-header-border-bottom, 1px solid var(--divider-color, rgba(127, 127, 127, 0.25)));
+          box-shadow: var(--app-header-box-shadow, none);
+          isolation: isolate;
+        }
+        .app-toolbar {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 12px;
-          padding: 12px 20px;
-          background: var(--app-header-background-color, var(--primary-color, #03a9f4));
-          color: var(--app-header-text-color, #fff);
-          position: sticky;
-          top: 0;
-          z-index: 10;
+          gap: 8px;
+          width: 100%;
+          min-height: var(--header-height, 56px);
+          padding: 0 16px;
         }
-        .topbar-left { display: flex; align-items: center; gap: 10px; }
-        .topbar h1 { margin: 0; font-size: 20px; font-weight: 500; }
-        .topbar .subtitle { font-size: 12px; opacity: 0.85; }
-        .topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-        .container { max-width: 1280px; margin: 0 auto; padding: 16px 20px 40px; }
+        .topbar.narrow .app-toolbar {
+          min-height: 56px;
+          height: 56px;
+          padding: 0 4px;
+          gap: 4px;
+        }
+        .topbar-left {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          flex: 1 1 auto;
+          min-width: 0;
+          overflow: hidden;
+        }
+        .topbar-left ha-menu-button {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex: 0 0 48px;
+          width: 48px;
+          height: 48px;
+          color: inherit;
+        }
+        .topbar-title { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+        .topbar h1, .topbar .subtitle {
+          display: block;
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+        }
+        .topbar h1 { margin: 0; font-size: 20px; font-weight: 500; line-height: 24px; }
+        .topbar .subtitle { font-size: 12px; line-height: 16px; opacity: 0.85; }
+        .topbar.narrow .subtitle { display: none; }
+        .topbar-actions {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex: 0 0 auto;
+        }
+        .topbar.narrow .topbar-actions { gap: 0; }
+        .container {
+          max-width: 1280px;
+          margin: 0 auto;
+          padding: 16px calc(20px + var(--gx-safe-right)) calc(40px + var(--gx-safe-bottom)) calc(20px + var(--gx-safe-left));
+        }
+        .topbar.narrow + .container {
+          padding-left: calc(12px + var(--gx-safe-left));
+          padding-right: calc(12px + var(--gx-safe-right));
+        }
         .warning {
           background: rgba(255, 152, 0, 0.14);
           border-left: 4px solid var(--warning-color, #ff9800);
@@ -1032,7 +1116,93 @@ class GroupexaPanel extends HTMLElement {
           border-color: #fff;
           color: var(--primary-color, #03a9f4);
         }
-        .card {
+        .topbar .btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          white-space: nowrap;
+        }
+        .topbar .header-icon-btn,
+        .topbar .header-icon-btn.primary {
+          width: 48px;
+          height: 48px;
+          padding: 0;
+          border: 0;
+          border-radius: 50%;
+          background: transparent;
+          color: inherit;
+          --mdc-icon-size: 24px;
+        }
+        .topbar .header-icon-btn:hover { background: rgba(127, 127, 127, 0.15); }
+        .topbar button:focus-visible {
+          outline: 2px solid currentColor;
+          outline-offset: -3px;
+        }
+        .sidebar-switch {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 12px;
+          margin-bottom: 12px;
+          border: 1px solid var(--divider-color, #ccc);
+          border-radius: 10px;
+          background: var(--secondary-background-color, var(--primary-background-color, #fafafa));
+          cursor: pointer;
+          font-size: 15px;
+          font-weight: 600;
+          line-height: 1.4;
+        }
+        .sidebar-switch.enabled { border-color: var(--primary-color, #03a9f4); }
+        .sidebar-switch input {
+          appearance: none;
+          -webkit-appearance: none;
+          position: relative;
+          flex: 0 0 48px;
+          width: 48px;
+          height: 28px;
+          margin: 0;
+          border-radius: 999px;
+          background: var(--disabled-color, #888);
+          cursor: pointer;
+          transition: background 0.15s;
+        }
+        .sidebar-switch input::after {
+          content: "";
+          position: absolute;
+          top: 3px;
+          left: 3px;
+          width: 22px;
+          height: 22px;
+          border-radius: 50%;
+          background: #fff;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+          transition: transform 0.15s;
+        }
+        .sidebar-switch input:checked { background: var(--primary-color, #03a9f4); }
+        .sidebar-switch input:checked::after { transform: translateX(20px); }
+        .sidebar-switch input:focus-visible {
+          outline: 3px solid var(--primary-text-color, #212121);
+          outline-offset: 3px;
+        }
+        .sidebar-rule {
+          margin: 0 0 10px;
+          color: var(--primary-text-color, #212121);
+          font-weight: 600;
+          font-size: 14px;
+          line-height: 1.4;
+        }
+        .sidebar-bulk { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+        .sidebar-check { flex-wrap: nowrap; min-width: 0; }
+        .sidebar-check input, .sidebar-check ha-icon { flex-shrink: 0; }
+        .sidebar-panel-text { display: flex; flex: 1; align-items: baseline; gap: 2px 8px; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
+        .sidebar-admin { margin-top: 16px; border-top: 1px solid var(--divider-color, #e0e0e0); padding-top: 12px; }
+        .sidebar-admin-note { flex-basis: 100%; }
+        .editor { min-width: 0; }
+        .layout > * { min-width: 0; }
+        .card {CSS
+cd /workspace/groupexa && git diff --stat
+
           background: var(--card-background-color, #fff);
           border: 1px solid var(--divider-color, #e0e0e0);
           border-radius: 12px;
@@ -1146,8 +1316,9 @@ class GroupexaPanel extends HTMLElement {
         .cell-mark.no { color: var(--secondary-text-color); opacity: 0.45; }
         .toast {
           position: fixed;
-          bottom: 20px;
-          right: 20px;
+          bottom: calc(20px + var(--gx-safe-bottom));
+          right: calc(20px + var(--gx-safe-right));
+          max-width: calc(100% - 32px);
           padding: 12px 16px;
           border-radius: 10px;
           color: #fff;
@@ -1190,32 +1361,38 @@ class GroupexaPanel extends HTMLElement {
         .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
       </style>
 
-      <header class="topbar">
-        <div class="topbar-left">
-          <ha-menu-button></ha-menu-button>
-          <div>
-            <h1>${escapeHtml(this._t("title"))}</h1>
-            <div class="subtitle">${escapeHtml(this._t("subtitle"))}</div>
-          </div>
-        </div>
-        ${
-          isAdmin
-            ? `
-          <div class="topbar-actions">
-            <button class="btn" id="gx-sync" ${this._busy ? "disabled" : ""}>
-              ${escapeHtml(
-                this._busy ? this._t("btn_syncing") : this._t("btn_sync")
+      <header class="topbar ${(this._narrow ? "narrow" : "")}">
+        <div class="app-toolbar">
+          <div class="topbar-left">
+            ${(this._narrow ? "<ha-menu-button></ha-menu-button>" : "")}
+            <div class="topbar-title">
+              <h1 title="${(escapeHtml(this._t("title")))}">${(escapeHtml(this._t("title")))}</h1>
+              ${(
+                this._narrow
+                  ? ""
+                  : '<div class="subtitle">' + escapeHtml(this._t("subtitle")) + "</div>"
               )}
-            </button>
-            <button class="btn primary" id="gx-new" ${
-              this._busy ? "disabled" : ""
-            }>
-              + ${escapeHtml(this._t("btn_new_group"))}
-            </button>
+            </div>
           </div>
-        `
-            : ""
-        }
+          ${(
+            isAdmin
+              ? '<div class="topbar-actions">' +
+                this._renderHeaderButton(
+                  "gx-sync",
+                  "mdi:sync",
+                  this._busy ? this._t("btn_syncing") : this._t("btn_sync"),
+                  false
+                ) +
+                this._renderHeaderButton(
+                  "gx-new",
+                  "mdi:plus",
+                  this._t("btn_new_group"),
+                  true
+                ) +
+                "</div>"
+              : ""
+          )}
+        </div>
       </header>
 
       <div class="container">
@@ -1301,6 +1478,24 @@ class GroupexaPanel extends HTMLElement {
       this._dirty = true;
       this._render();
     });
+
+    for (const [id, check] of [
+      ["gx-sidebar-all", true],
+      ["gx-sidebar-none", false],
+    ]) {
+      root.getElementById(id)?.addEventListener("click", () => {
+        if (!this._draft || !this._draft.sidebar_managed || this._busy) return;
+        const panels = (this._state?.sidebar_panels || []).filter(
+          (p) => !p.require_admin
+        );
+        for (const panel of panels) {
+          if (check) this._draft.sidebar_panels.add(panel.url_path);
+          else this._draft.sidebar_panels.delete(panel.url_path);
+        }
+        this._dirty = true;
+        this._render();
+      });
+    }
 
     root.querySelectorAll("[data-select]").forEach((el) => {
       el.addEventListener("click", (ev) => {

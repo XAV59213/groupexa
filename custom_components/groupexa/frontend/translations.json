@@ -17,7 +17,7 @@
     "tab_matrix": "Qui voit quoi",
     "tab_backups": "Sauvegardes",
     "security_warning_title": "Rappel sécurité :",
-    "security_warning_body": "masquer une vue n'est pas une sécurité. Un utilisateur non administrateur peut toujours lire les entités via l'API de Home Assistant.",
+    "security_warning_body": "masquer une vue ou une entrée du menu de gauche n'est pas une sécurité. Un utilisateur non administrateur peut toujours lire les entités via l'API ou ouvrir une page par son URL. Seuls les panneaux réservés aux administrateurs sont réellement protégés par Home Assistant.",
     "admin_only_title": "Accès réservé aux administrateurs",
     "admin_only_body": "Seuls les administrateurs Home Assistant peuvent gérer les groupes et les vues.",
     "loading": "Chargement…",
@@ -77,7 +77,7 @@
     "sidebar_count": "{count} entrée(s) menu",
     "sidebar_unmanaged_pill": "Menu non géré",
     "section_sidebar": "Menu de gauche (barre latérale)",
-    "sidebar_manage_toggle": "Gérer le menu de gauche pour ce groupe",
+    "sidebar_manage_toggle": "Gérer le menu de gauche de ce groupe",
     "sidebar_unmanaged_hint": "Mode non géré par défaut : Groupexa ne modifie pas le menu latéral des membres de ce groupe.",
     "sidebar_managed_hint": "Cochez les entrées visibles pour les membres non-admin de ce groupe. En cas d'appartenance à plusieurs groupes, les entrées visibles sont l'union des groupes. Les administrateurs voient toujours tout. Masquer une entrée n'empêche pas d'ouvrir la page par son URL.",
     "sidebar_no_panels": "Aucun panneau non-admin détecté.",
@@ -88,7 +88,11 @@
     "matrix_sidebar_unmanaged": "Non géré",
     "matrix_sidebar_empty": "Aucun panneau latéral à afficher.",
     "backup_kind_dashboard": "Dashboard",
-    "backup_kind_sidebar": "Menu gauche"
+    "backup_kind_sidebar": "Menu gauche",
+    "sidebar_check_rule": "Coché = visible pour les membres ; décoché = masqué",
+    "sidebar_check_all": "Tout cocher",
+    "sidebar_uncheck_all": "Tout décocher",
+    "sidebar_admin_only": "Réservé aux admins, déjà invisible pour les non-admins"
   },
   "en": {
     "title": "Groupexa",
@@ -108,7 +112,7 @@
     "tab_matrix": "Who sees what",
     "tab_backups": "Backups",
     "security_warning_title": "Security reminder:",
-    "security_warning_body": "hiding a view is not security. A non-administrator user can still read entities via the Home Assistant API.",
+    "security_warning_body": "hiding a view or a left sidebar item is not a security boundary. A non-administrator can still read entities via the API or open a page by its URL. Only admin-only panels are truly protected by Home Assistant.",
     "admin_only_title": "Administrators only",
     "admin_only_body": "Only Home Assistant administrators can manage groups and views.",
     "loading": "Loading…",
@@ -179,6 +183,10 @@
     "matrix_sidebar_unmanaged": "Unmanaged",
     "matrix_sidebar_empty": "No sidebar panel to display.",
     "backup_kind_dashboard": "Dashboard",
-    "backup_kind_sidebar": "Sidebar"
+    "backup_kind_sidebar": "Sidebar",
+    "sidebar_check_rule": "Checked = visible to members; unchecked = hidden",
+    "sidebar_check_all": "Check all",
+    "sidebar_uncheck_all": "Uncheck all",
+    "sidebar_admin_only": "Reserved for admins, already invisible to non-admins"
   }
 }

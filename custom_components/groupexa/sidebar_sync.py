@@ -68,19 +68,30 @@ _LOGGER = logging.getLogger(__name__)
 def list_sidebar_panels(hass: HomeAssistant) -> list[dict[str, Any]]:
     """Liste les panneaux enregistrés dans le menu latéral de Home Assistant."""
     raw_panels = hass.data.get(DATA_PANELS) or {}
+    overrides = hass.data.get("frontend_panels_config") or {}
     panels: list[dict[str, Any]] = []
     for url_path, panel in raw_panels.items():
-        if not getattr(panel, "show_in_sidebar", True):
+        override = overrides.get(url_path) or {}
+        if not override.get("show_in_sidebar", getattr(panel, "show_in_sidebar", True)):
             continue
-        title = getattr(panel, "sidebar_title", None)
+        title = override.get("title", getattr(panel, "sidebar_title", None))
         if not title and url_path != DEFAULT_DASHBOARD:
             continue
+        path = str(getattr(panel, "frontend_url_path", None) or url_path)
+        require_admin = bool(
+            override.get("require_admin", getattr(panel, "require_admin", False))
+        )
+        # Le panneau Supervisor (hassio/system) est réservé aux administrateurs.
+        if path == "hassio" or path.startswith("hassio/"):
+            require_admin = True
         panels.append(
             {
-                "url_path": str(getattr(panel, "frontend_url_path", url_path)),
+                "url_path": path,
                 "title": str(title or url_path),
-                "icon": str(getattr(panel, "sidebar_icon", None) or ""),
-                "require_admin": bool(getattr(panel, "require_admin", False)),
+                "icon": str(
+                    override.get("icon", getattr(panel, "sidebar_icon", None)) or ""
+                ),
+                "require_admin": require_admin,
                 "default_visible": bool(
                     getattr(panel, "sidebar_default_visible", True)
                 ),

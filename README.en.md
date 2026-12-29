@@ -124,6 +124,8 @@ data:
 ## 🧭 Left sidebar menu and administrator rule
 
 - **Per-group sidebar management (optional, unmanaged by default)**: in the **Groupexa** panel, each group has a *Left sidebar menu* section to pick which entries non-admin members can see.
+- **Settings in the panel**: enable **Manage the left sidebar for this group**. Checked = visible to members; unchecked = hidden. **Check all** and **Uncheck all** change the selection; confirm with **Save**. Admin-only panels, including Supervisor, are disabled.
+- **Ingress add-ons**: their identifiers (for example `zigbee2mqtt`, `zigbee2mqtt_edge`, `ccab4aaf_frigate-proxy`) are written to `hiddenPanels` when unchecked. If a panel appears after startup, managed sidebars are synchronized automatically.
 - **Multi-group union**: if a non-admin user belongs to several groups that manage the sidebar, they see the **union** of panels allowed by those groups.
 - **Real-time server-side method**: Groupexa uses the official `frontend` component user store (`async_user_store(hass, user_id)`, `sidebar` key, `.storage/frontend.user_data_<user_id>`), persisting `hiddenPanels` and pushing live WebSocket updates to subscribed clients.
 - **Backup and restore**: each user's original sidebar state is saved in `.storage/groupexa.sidebar_originals` (restored when they are no longer managed) and a timestamped backup is written to `<config>/groupexa_backups/` before every change.

@@ -12,10 +12,17 @@ except ImportError:
     import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.const import EVENT_PANELS_UPDATED, Platform
+from homeassistant.core import (
+    Event,
+    HomeAssistant,
+    ServiceCall,
+    SupportsResponse,
+    callback,
+)
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
@@ -162,6 +169,57 @@ async def async_migrate_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) -
     return True
 
 
+_PANEL_WATCHER = f"{DOMAIN}_panel_watcher"
+
+
+@callback
+def _async_watch_panels(hass: HomeAssistant, manager: LovelaceSync) -> None:
+    """Resynchronise les menus quand un panneau (add-on, dashboard) change."""
+    if _PANEL_WATCHER in hass.data:
+        return
+
+    state: dict[str, Any] = {"timer": None}
+
+    async def _run() -> None:
+        async with manager._lock:
+            if not manager.loaded_entries:
+                return
+            entries = manager.group_entries()
+            if not any(
+                entry_settings(entry)[CONF_SIDEBAR_MANAGED] for entry in entries
+            ):
+                return
+            try:
+                await manager.sidebar.async_sync(entries, manager.resolve_user_ids)
+            except Exception:
+                _LOGGER.exception(
+                    "Impossible de synchroniser les menus après un changement de panneau"
+                )
+
+    @callback
+    def _fire(_now: Any) -> None:
+        state["timer"] = None
+        if manager.loaded_entries:
+            hass.async_create_task(_run(), "groupexa_panels_updated")
+
+    @callback
+    def _changed(_event: Event) -> None:
+        if state["timer"] is not None:
+            state["timer"]()
+        state["timer"] = async_call_later(hass, 0, _fire)
+
+    unsubscribe = hass.bus.async_listen(EVENT_PANELS_UPDATED, _changed)
+
+    @callback
+    def _stop() -> None:
+        unsubscribe()
+        if state["timer"] is not None:
+            state["timer"]()
+            state["timer"] = None
+
+    hass.data[_PANEL_WATCHER] = _stop
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) -> bool:
     """Configure un groupe."""
     manager = _manager(hass)
@@ -171,6 +229,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) -> 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
     manager.loaded_entries.add(entry.entry_id)
+    _async_watch_panels(hass, manager)
     await async_register_panel(hass)
     await manager.async_sync()
     return True
@@ -191,6 +250,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) ->
         if manager is not None:
             manager.loaded_entries.discard(entry.entry_id)
             if not manager.loaded_entries:
+                stop = hass.data.pop(_PANEL_WATCHER, None)
+                if stop is not None:
+                    stop()
                 async_unregister_panel(hass)
     return unloaded
 

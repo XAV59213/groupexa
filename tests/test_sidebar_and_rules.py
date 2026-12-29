@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from homeassistant.components.frontend import DATA_PANELS, async_register_built_in_panel
 from homeassistant.components.frontend.storage import async_user_store
 from homeassistant.core import HomeAssistant
@@ -349,3 +351,126 @@ async def test_ws_sidebar_update_refused_for_non_admin(
     res = await client.receive_json()
     assert res["success"] is False
     assert res["error"]["code"] == "unauthorized"
+
+
+async def test_ingress_addon_panels_hidden_when_unchecked(
+    hass: HomeAssistant, lovelace_storage, hass_ws_client
+) -> None:
+    """Les add-ons Ingress décochés sont masqués, y compris s'ils arrivent plus tard."""
+    await setup_lovelace(hass)
+    hass.data[DATA_PANELS] = {}
+    async_register_built_in_panel(
+        hass,
+        "lovelace",
+        sidebar_title="lovelace",
+        sidebar_icon="mdi:view-dashboard",
+        frontend_url_path="lovelace",
+        update=True,
+    )
+
+    addons = {
+        "zigbee2mqtt": "Z2M Grange",
+        "zigbee2mqtt_edge": "Z2M Maison",
+        "ccab4aaf_frigate-proxy": "Frigate",
+        "d5369777_music_assistant": "Music Assistant",
+    }
+
+    def register_addon(path: str, title: str, admin: bool = False) -> None:
+        # Même enregistrement que homeassistant.components.hassio.addon_panel.
+        async_register_built_in_panel(
+            hass,
+            "app",
+            frontend_url_path=path,
+            sidebar_title=title,
+            sidebar_icon="mdi:puzzle",
+            require_admin=admin,
+            config={"addon": path},
+            update=True,
+        )
+
+    for path, title in addons.items():
+        if path != "d5369777_music_assistant":
+            register_addon(path, title)
+    register_addon("admin_addon", "Admin addon", admin=True)
+    async_register_built_in_panel(
+        hass,
+        "app",
+        frontend_url_path="hassio/system",
+        sidebar_title="Supervisor",
+        sidebar_icon="mdi:home-assistant",
+        require_admin=False,
+        update=True,
+    )
+
+    admin = await hass.auth.async_create_user("Owner", group_ids=["system-admin"])
+    member = await hass.auth.async_create_user("Alice", group_ids=["system-users"])
+    group = await _add_group(hass, "Famille", users=[member.id, admin.id])
+    store = await async_user_store(hass, member.id)
+    assert FRONTEND_SIDEBAR_KEY not in store.data
+
+    client = await hass_ws_client(hass)
+    await client.send_json(
+        {
+            "id": 1,
+            "type": f"{DOMAIN}/group/update",
+            "entry_id": group.entry_id,
+            "sidebar_managed": True,
+            "sidebar_panels": ["lovelace", "zigbee2mqtt"],
+        }
+    )
+    resp = await client.receive_json()
+    assert resp["success"], resp
+    await hass.async_block_till_done()
+
+    listed = {p["url_path"]: p for p in resp["result"]["state"]["sidebar_panels"]}
+    for path in ("zigbee2mqtt", "zigbee2mqtt_edge", "ccab4aaf_frigate-proxy"):
+        assert listed[path]["require_admin"] is False
+    assert listed["hassio/system"]["require_admin"] is True
+    assert listed["admin_addon"]["require_admin"] is True
+
+    assert store.data[FRONTEND_SIDEBAR_KEY]["hiddenPanels"] == [
+        "ccab4aaf_frigate-proxy",
+        "zigbee2mqtt_edge",
+    ]
+
+    # Un add-on qui apparaît après le démarrage est masqué automatiquement.
+    register_addon("d5369777_music_assistant", addons["d5369777_music_assistant"])
+    await asyncio.sleep(0.05)
+    await hass.async_block_till_done()
+    assert store.data[FRONTEND_SIDEBAR_KEY]["hiddenPanels"] == [
+        "ccab4aaf_frigate-proxy",
+        "d5369777_music_assistant",
+        "zigbee2mqtt_edge",
+    ]
+
+    # Tous décochés puis resynchronisation manuelle.
+    await client.send_json(
+        {
+            "id": 2,
+            "type": f"{DOMAIN}/group/update",
+            "entry_id": group.entry_id,
+            "sidebar_managed": True,
+            "sidebar_panels": [],
+        }
+    )
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    await hass.data[DOMAIN].async_sync()
+    assert store.data[FRONTEND_SIDEBAR_KEY]["hiddenPanels"] == sorted(
+        [*addons, "lovelace"]
+    )
+
+    admin_store = await async_user_store(hass, admin.id)
+    assert FRONTEND_SIDEBAR_KEY not in admin_store.data
+
+    await client.send_json(
+        {
+            "id": 3,
+            "type": f"{DOMAIN}/group/update",
+            "entry_id": group.entry_id,
+            "sidebar_managed": False,
+        }
+    )
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert store.data.get(FRONTEND_SIDEBAR_KEY) is None
