@@ -1,0 +1,21 @@
+# Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environnements
+.venv/
+venv/
+env/
+
+# Tests / outils
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Divers
+.DS_Store
+.idea/
+.vscode/

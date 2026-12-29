@@ -1,0 +1,88 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Nouveau groupe de personnes",
+        "description": "Donne un nom au groupe et choisis ses membres : des utilisateurs Home Assistant et/ou des personnes (person.*). Les vues de tableau de bord liées se choisissent ensuite dans les options du groupe.",
+        "data": {
+          "name": "Nom du groupe",
+          "users": "Utilisateurs",
+          "persons": "Personnes"
+        },
+        "data_description": {
+          "name": "Par exemple : Famille, Jardinier, Femme de ménage, Amis.",
+          "users": "Comptes utilisateurs Home Assistant membres du groupe.",
+          "persons": "Entités person.* membres du groupe. Elles sont converties en utilisateur via leur attribut user_id."
+        }
+      }
+    },
+    "error": {
+      "name_required": "Le nom du groupe est obligatoire."
+    },
+    "abort": {
+      "already_configured": "Un groupe portant ce nom existe déjà."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Groupe {group}",
+        "description": "Modifie les membres du groupe et les vues de tableau de bord liées. La visibilité de chaque vue liée est recalculée automatiquement (union des membres de tous les groupes liés à cette vue).",
+        "data": {
+          "users": "Utilisateurs",
+          "persons": "Personnes",
+          "views": "Vues liées"
+        },
+        "data_description": {
+          "views": "Vues des tableaux de bord en mode storage. Format : tableau de bord › vue."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "present_members": {
+        "name": "Membres présents"
+      }
+    }
+  },
+  "services": {
+    "sync": {
+      "name": "Synchroniser les vues",
+      "description": "Recalcule la visibilité de toutes les vues liées aux groupes."
+    },
+    "add_member": {
+      "name": "Ajouter un membre",
+      "description": "Ajoute un utilisateur ou une personne à un groupe, puis met à jour les vues liées.",
+      "fields": {
+        "group": {
+          "name": "Groupe",
+          "description": "Nom du groupe (ou identifiant de son entrée)."
+        },
+        "member": {
+          "name": "Membre",
+          "description": "Entité person.* ou identifiant d'utilisateur Home Assistant."
+        }
+      }
+    },
+    "remove_member": {
+      "name": "Retirer un membre",
+      "description": "Retire un utilisateur ou une personne d'un groupe, puis met à jour les vues liées.",
+      "fields": {
+        "group": {
+          "name": "Groupe",
+          "description": "Nom du groupe (ou identifiant de son entrée)."
+        },
+        "member": {
+          "name": "Membre",
+          "description": "Entité person.* ou identifiant d'utilisateur Home Assistant."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "group_not_found": {
+      "message": "Groupe « {group} » introuvable."
+    }
+  }
+}

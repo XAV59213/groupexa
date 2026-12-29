@@ -1,0 +1,14 @@
+{
+  "domain": "groupexa",
+  "name": "Groupexa",
+  "after_dependencies": ["lovelace"],
+  "codeowners": ["@XAV59213"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/XAV59213/groupexa",
+  "integration_type": "hub",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/XAV59213/groupexa/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

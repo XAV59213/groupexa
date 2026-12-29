@@ -1,0 +1,155 @@
+"""Config flow de Groupexa : une entrée = un groupe."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import probatio
+from homeassistant.config_entries import (
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
+from homeassistant.core import callback
+from homeassistant.helpers import selector
+from homeassistant.util import slugify
+
+from .const import CONF_NAME, CONF_PERSONS, CONF_USERS, CONF_VIEWS, DOMAIN
+from .lovelace_sync import LovelaceSync, entry_settings
+
+
+def _persons_selector() -> selector.EntitySelector:
+    return selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="person", multiple=True)
+    )
+
+
+class GroupexaConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Création d'un groupe."""
+
+    VERSION = 1
+
+    async def _async_user_options(self) -> list[selector.SelectOptionDict]:
+        users = await self.hass.auth.async_get_users()
+        return [
+            selector.SelectOptionDict(value=user.id, label=user.name or user.id)
+            for user in sorted(users, key=lambda u: (u.name or u.id).lower())
+            if not user.system_generated
+        ]
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Étape unique : nom et membres."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            name = user_input[CONF_NAME].strip()
+            if not name:
+                errors[CONF_NAME] = "name_required"
+            else:
+                await self.async_set_unique_id(slugify(name))
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title=name,
+                    data={
+                        CONF_NAME: name,
+                        CONF_USERS: list(user_input.get(CONF_USERS) or []),
+                        CONF_PERSONS: list(user_input.get(CONF_PERSONS) or []),
+                        CONF_VIEWS: [],
+                    },
+                )
+
+        user_options = await self._async_user_options()
+        schema = probatio.Schema(
+            {
+                probatio.Required(CONF_NAME): selector.TextSelector(),
+                probatio.Optional(CONF_USERS, default=[]): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=user_options,
+                        multiple=True,
+                        mode=selector.SelectSelectorMode.LIST,
+                    )
+                ),
+                probatio.Optional(CONF_PERSONS, default=[]): _persons_selector(),
+            }
+        )
+        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: Any) -> OptionsFlow:
+        """Retourne le flux d'options."""
+        return GroupexaOptionsFlow()
+
+
+class GroupexaOptionsFlow(OptionsFlow):
+    """Modification des membres et des vues liées d'un groupe."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Formulaire membres + vues."""
+        entry = self.config_entry
+        settings = entry_settings(entry)
+
+        if user_input is not None:
+            return self.async_create_entry(
+                data={
+                    CONF_USERS: list(user_input.get(CONF_USERS) or []),
+                    CONF_PERSONS: list(user_input.get(CONF_PERSONS) or []),
+                    CONF_VIEWS: list(user_input.get(CONF_VIEWS) or []),
+                }
+            )
+
+        users = await self.hass.auth.async_get_users()
+        user_options = [
+            selector.SelectOptionDict(value=user.id, label=user.name or user.id)
+            for user in sorted(users, key=lambda u: (u.name or u.id).lower())
+            if not user.system_generated
+        ]
+        known_users = {opt["value"] for opt in user_options}
+        for user_id in settings[CONF_USERS]:
+            if user_id not in known_users:
+                user_options.append(
+                    selector.SelectOptionDict(value=user_id, label=user_id)
+                )
+
+        manager: LovelaceSync | None = self.hass.data.get(DOMAIN)
+        view_options: list[dict[str, str]] = (
+            await manager.async_list_views() if manager else []
+        )
+        known_views = {opt["value"] for opt in view_options}
+        for key in settings[CONF_VIEWS]:
+            if key not in known_views:
+                view_options.append({"value": key, "label": f"{key} (?)"})
+
+        schema = probatio.Schema(
+            {
+                probatio.Optional(
+                    CONF_USERS, default=settings[CONF_USERS]
+                ): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=user_options,
+                        multiple=True,
+                        mode=selector.SelectSelectorMode.LIST,
+                    )
+                ),
+                probatio.Optional(
+                    CONF_PERSONS, default=settings[CONF_PERSONS]
+                ): _persons_selector(),
+                probatio.Optional(
+                    CONF_VIEWS, default=settings[CONF_VIEWS]
+                ): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=view_options,
+                        multiple=True,
+                        mode=selector.SelectSelectorMode.LIST,
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=schema,
+            description_placeholders={"group": entry.title},
+        )

@@ -1,0 +1,88 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "New people group",
+        "description": "Give the group a name and pick its members: Home Assistant users and/or persons (person.*). Linked dashboard views are selected later in the group options.",
+        "data": {
+          "name": "Group name",
+          "users": "Users",
+          "persons": "Persons"
+        },
+        "data_description": {
+          "name": "For example: Family, Gardener, Housekeeper, Friends.",
+          "users": "Home Assistant user accounts that belong to the group.",
+          "persons": "person.* entities that belong to the group. They are mapped to a user through their user_id attribute."
+        }
+      }
+    },
+    "error": {
+      "name_required": "The group name is required."
+    },
+    "abort": {
+      "already_configured": "A group with this name already exists."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Group {group}",
+        "description": "Change the group members and the linked dashboard views. The visibility of each linked view is recomputed automatically (union of the members of all groups linked to that view).",
+        "data": {
+          "users": "Users",
+          "persons": "Persons",
+          "views": "Linked views"
+        },
+        "data_description": {
+          "views": "Views of dashboards in storage mode. Format: dashboard > view."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "present_members": {
+        "name": "Members present"
+      }
+    }
+  },
+  "services": {
+    "sync": {
+      "name": "Synchronize views",
+      "description": "Recompute the visibility of all views linked to groups."
+    },
+    "add_member": {
+      "name": "Add a member",
+      "description": "Add a user or a person to a group, then update the linked views.",
+      "fields": {
+        "group": {
+          "name": "Group",
+          "description": "Group name (or its entry id)."
+        },
+        "member": {
+          "name": "Member",
+          "description": "person.* entity or Home Assistant user id."
+        }
+      }
+    },
+    "remove_member": {
+      "name": "Remove a member",
+      "description": "Remove a user or a person from a group, then update the linked views.",
+      "fields": {
+        "group": {
+          "name": "Group",
+          "description": "Group name (or its entry id)."
+        },
+        "member": {
+          "name": "Member",
+          "description": "person.* entity or Home Assistant user id."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "group_not_found": {
+      "message": "Group {group} not found."
+    }
+  }
+}

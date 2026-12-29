@@ -1,0 +1,436 @@
+"""Synchronisation de la visibilité des vues Lovelace (dashboards en mode storage).
+
+Méthode
+-------
+L'intégration n'écrit jamais directement dans les fichiers ``.storage``. Elle passe
+par les objets Lovelace déjà chargés par Home Assistant :
+
+* ``hass.data[LOVELACE_DATA].dashboards`` : dictionnaire ``url_path -> dashboard``
+  (la clé ``None`` correspond au dashboard par défaut « lovelace » tant qu'il n'a
+  pas été migré vers une entrée de ``lovelace_dashboards``).
+* Seuls les dashboards dont ``dashboard.mode == "storage"`` sont modifiés ; les
+  dashboards YAML sont ignorés (lecture seule).
+* Lecture : ``await dashboard.async_load(False)``.
+* Écriture : ``await dashboard.async_save(config)``. C'est la méthode appelée par la
+  commande WebSocket ``lovelace/config/save`` de l'éditeur de l'interface : elle met à
+  jour le cache mémoire, écrit le fichier ``.storage/lovelace[.id]`` via le helper
+  ``Store`` et déclenche l'événement ``lovelace_updated`` pour que les navigateurs
+  rechargent le dashboard.
+
+Avant chaque écriture, la configuration complète du dashboard est sauvegardée dans
+``<config>/groupexa_backups/`` (les ``BACKUP_KEEP`` dernières copies par dashboard
+sont conservées). Seule la clé ``visible`` des vues concernées est modifiée.
+
+Visibilité d'une vue (format attendu par le frontend) :
+``visible`` absent ou ``true`` = tout le monde, ``false`` = personne,
+``[{"user": "<user_id>"}, ...]`` = uniquement ces utilisateurs.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+from homeassistant.components.lovelace.const import (
+    LOVELACE_DATA,
+    MODE_STORAGE,
+    ConfigNotFound,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+from homeassistant.util import slugify
+
+from .const import (
+    BACKUP_DIR,
+    BACKUP_KEEP,
+    CONF_PERSONS,
+    CONF_USERS,
+    CONF_VIEWS,
+    DEFAULT_DASHBOARD,
+    DOMAIN,
+    STORAGE_KEY,
+    STORAGE_VERSION,
+    VIEW_SEP,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+_MISSING = object()
+
+
+def make_view_key(dashboard: str | None, view: str) -> str:
+    """Construit la clé d'une vue : ``<dashboard>|<vue>``."""
+    return f"{dashboard or DEFAULT_DASHBOARD}{VIEW_SEP}{view}"
+
+
+def split_view_key(key: str) -> tuple[str, str]:
+    """Découpe une clé de vue en (dashboard, vue)."""
+    dashboard, _, view = key.partition(VIEW_SEP)
+    return dashboard or DEFAULT_DASHBOARD, view
+
+
+def view_ref(view: dict[str, Any], index: int) -> str:
+    """Identifiant d'une vue : son ``path`` ou, à défaut, son index."""
+    path = view.get("path")
+    if isinstance(path, str) and path:
+        return path
+    return str(index)
+
+
+def find_view(views: list[Any], ref: str) -> tuple[int, dict[str, Any]] | None:
+    """Retrouve une vue par path, sinon par index (comportement du frontend)."""
+    for index, view in enumerate(views):
+        if isinstance(view, dict) and view.get("path") == ref:
+            return index, view
+    if ref.isdigit() and int(ref) < len(views):
+        index = int(ref)
+        view = views[index]
+        if isinstance(view, dict) and not view.get("path"):
+            return index, view
+    return None
+
+
+def entry_settings(entry: ConfigEntry) -> dict[str, list[str]]:
+    """Retourne la configuration effective d'un groupe (options > données)."""
+    merged = {**entry.data, **entry.options}
+    return {
+        CONF_USERS: list(merged.get(CONF_USERS) or []),
+        CONF_PERSONS: list(merged.get(CONF_PERSONS) or []),
+        CONF_VIEWS: list(merged.get(CONF_VIEWS) or []),
+    }
+
+
+class LovelaceSync:
+    """Gestionnaire central : groupes, résolution des membres et écriture Lovelace."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialise le gestionnaire."""
+        self.hass = hass
+        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self._originals: dict[str, Any] | None = None
+        self._lock = asyncio.Lock()
+        self.excluded_entries: set[str] = set()
+        self.last_result: dict[str, Any] = {}
+
+    # ------------------------------------------------------------------ groupes
+    @callback
+    def group_entries(self) -> list[ConfigEntry]:
+        """Retourne les entrées (groupes) actives."""
+        return [
+            entry
+            for entry in self.hass.config_entries.async_entries(DOMAIN)
+            if entry.entry_id not in self.excluded_entries and not entry.disabled_by
+        ]
+
+    @callback
+    def find_group(self, group: str) -> ConfigEntry | None:
+        """Retrouve un groupe par entry_id, titre ou slug du titre."""
+        wanted = group.strip()
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            if wanted in (entry.entry_id, entry.title) or slugify(
+                entry.title
+            ) == slugify(wanted):
+                return entry
+        return None
+
+    @callback
+    def person_for_user(self, user_id: str) -> str | None:
+        """Retourne l'entité person liée à un utilisateur, si elle existe."""
+        for state in self.hass.states.async_all("person"):
+            if state.attributes.get("user_id") == user_id:
+                return state.entity_id
+        return None
+
+    @callback
+    def user_for_person(self, entity_id: str) -> str | None:
+        """Retourne le user_id lié à une entité person, si elle en a un."""
+        state = self.hass.states.get(entity_id)
+        if state is None:
+            return None
+        user_id = state.attributes.get("user_id")
+        return user_id if isinstance(user_id, str) and user_id else None
+
+    @callback
+    def resolve_user_ids(self, entry: ConfigEntry) -> list[str]:
+        """Liste triée des user_id d'un groupe (users + persons -> user_id)."""
+        settings = entry_settings(entry)
+        user_ids = {u for u in settings[CONF_USERS] if isinstance(u, str) and u}
+        for person in settings[CONF_PERSONS]:
+            if (user_id := self.user_for_person(person)) is not None:
+                user_ids.add(user_id)
+            else:
+                _LOGGER.debug(
+                    "Groupe %s : la personne %s n'est liée à aucun utilisateur, "
+                    "elle ne peut pas être ajoutée à la visibilité d'une vue",
+                    entry.title,
+                    person,
+                )
+        return sorted(user_ids)
+
+    @callback
+    def members(self, entry: ConfigEntry) -> list[dict[str, Any]]:
+        """Décrit les membres d'un groupe (pour le capteur)."""
+        settings = entry_settings(entry)
+        result: list[dict[str, Any]] = []
+        seen_persons: set[str] = set()
+        for person in settings[CONF_PERSONS]:
+            seen_persons.add(person)
+            state = self.hass.states.get(person)
+            result.append(
+                {
+                    "type": "person",
+                    "id": person,
+                    "name": state.name if state else person,
+                    "user_id": self.user_for_person(person),
+                    "state": state.state if state else None,
+                }
+            )
+        for user_id in settings[CONF_USERS]:
+            person = self.person_for_user(user_id)
+            if person and person in seen_persons:
+                continue
+            state = self.hass.states.get(person) if person else None
+            result.append(
+                {
+                    "type": "user",
+                    "id": user_id,
+                    "name": state.name if state else user_id,
+                    "person": person,
+                    "state": state.state if state else None,
+                }
+            )
+        return result
+
+    # --------------------------------------------------------------- dashboards
+    @callback
+    def _dashboards(self) -> dict[str | None, Any]:
+        data = self.hass.data.get(LOVELACE_DATA)
+        if data is None:
+            return {}
+        return data.dashboards
+
+    @callback
+    def _get_dashboard(self, url_path: str) -> Any | None:
+        dashboards = self._dashboards()
+        if url_path == DEFAULT_DASHBOARD:
+            # Après migration, le dashboard par défaut est sous la clé « lovelace » ;
+            # l'ancienne clé None peut encore exister, vide.
+            candidates = [
+                d
+                for d in (dashboards.get(DEFAULT_DASHBOARD), dashboards.get(None))
+                if d is not None
+            ]
+            for candidate in candidates:
+                if self._is_storage(candidate):
+                    return candidate
+            return candidates[0] if candidates else None
+        return dashboards.get(url_path)
+
+    @staticmethod
+    def _is_storage(dashboard: Any) -> bool:
+        return getattr(dashboard, "mode", None) == MODE_STORAGE
+
+    async def async_list_views(self) -> list[dict[str, str]]:
+        """Liste les vues des dashboards en mode storage (pour le sélecteur)."""
+        result: list[dict[str, str]] = []
+        seen: set[str] = set()
+        items = sorted(self._dashboards().items(), key=lambda kv: kv[0] is None)
+        for key, dashboard in items:
+            url_path = DEFAULT_DASHBOARD if key in (None, DEFAULT_DASHBOARD) else key
+            if url_path in seen or not self._is_storage(dashboard):
+                continue
+            try:
+                config = await dashboard.async_load(False)
+            except ConfigNotFound:
+                continue
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Dashboard %s illisible : %s", url_path, err)
+                continue
+            seen.add(url_path)
+            dash_title = (dashboard.config or {}).get("title") or url_path
+            for index, view in enumerate(config.get("views") or []):
+                if not isinstance(view, dict):
+                    continue
+                ref = view_ref(view, index)
+                title = view.get("title") or ref
+                result.append(
+                    {
+                        "value": make_view_key(url_path, ref),
+                        "label": f"{dash_title} › {title} ({url_path}/{ref})",
+                    }
+                )
+        return result
+
+    # ----------------------------------------------------------------- stockage
+    async def _async_load_originals(self) -> dict[str, Any]:
+        if self._originals is None:
+            data = await self._store.async_load()
+            self._originals = dict((data or {}).get("views", {}))
+        return self._originals
+
+    async def _async_save_originals(self) -> None:
+        await self._store.async_save({"views": self._originals or {}})
+
+    async def _async_backup(self, dashboard: str, config: dict[str, Any]) -> str:
+        """Sauvegarde la configuration d'un dashboard avant écriture."""
+        stamp = dt_util.utcnow().strftime("%Y%m%dT%H%M%S%f")
+        path = Path(
+            self.hass.config.path(BACKUP_DIR, f"{slugify(dashboard)}_{stamp}.json")
+        )
+        payload = json.dumps(
+            {
+                "dashboard": dashboard,
+                "saved_at": dt_util.utcnow().isoformat(),
+                "config": config,
+            },
+            ensure_ascii=False,
+            indent=2,
+            default=str,
+        )
+
+        def _write() -> None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(payload, encoding="utf-8")
+            prefix = f"{slugify(dashboard)}_"
+            old = sorted(p for p in path.parent.glob(f"{prefix}*.json"))
+            for stale in old[:-BACKUP_KEEP]:
+                stale.unlink(missing_ok=True)
+
+        await self.hass.async_add_executor_job(_write)
+        return str(path)
+
+    # --------------------------------------------------------------------- sync
+    @callback
+    def desired_visibility(self) -> dict[str, set[str]]:
+        """Pour chaque vue liée, l'ensemble des user_id autorisés."""
+        desired: dict[str, set[str]] = {}
+        for entry in self.group_entries():
+            settings = entry_settings(entry)
+            if not settings[CONF_VIEWS]:
+                continue
+            users = set(self.resolve_user_ids(entry))
+            for key in settings[CONF_VIEWS]:
+                dashboard, view = split_view_key(key)
+                desired.setdefault(make_view_key(dashboard, view), set()).update(users)
+        return desired
+
+    async def async_sync(self) -> dict[str, Any]:
+        """Recalcule la visibilité de toutes les vues liées."""
+        async with self._lock:
+            return await self._async_sync_locked()
+
+    async def _async_sync_locked(self) -> dict[str, Any]:
+        originals = await self._async_load_originals()
+        desired = self.desired_visibility()
+        result: dict[str, Any] = {
+            "updated": [],
+            "restored": [],
+            "unchanged": [],
+            "skipped": [],
+            "backups": [],
+        }
+
+        # Vues à traiter, regroupées par dashboard (liées + précédemment gérées).
+        by_dashboard: dict[str, set[str]] = {}
+        for key in set(desired) | set(originals):
+            dashboard, view = split_view_key(key)
+            by_dashboard.setdefault(dashboard, set()).add(view)
+
+        originals_changed = False
+        for dashboard_path, refs in sorted(by_dashboard.items()):
+            dashboard = self._get_dashboard(dashboard_path)
+            if dashboard is None:
+                result["skipped"].append(
+                    {"dashboard": dashboard_path, "reason": "dashboard_introuvable"}
+                )
+                continue
+            if not self._is_storage(dashboard):
+                result["skipped"].append(
+                    {"dashboard": dashboard_path, "reason": "mode_yaml"}
+                )
+                _LOGGER.warning(
+                    "Dashboard %s en mode YAML : "
+                    "Groupexa ne peut pas modifier ses vues",
+                    dashboard_path,
+                )
+                continue
+            try:
+                config = await dashboard.async_load(False)
+            except ConfigNotFound:
+                result["skipped"].append(
+                    {"dashboard": dashboard_path, "reason": "config_absente"}
+                )
+                continue
+
+            views = config.get("views")
+            if not isinstance(views, list):
+                result["skipped"].append(
+                    {"dashboard": dashboard_path, "reason": "pas_de_vues"}
+                )
+                continue
+
+            new_config = deepcopy(config)
+            new_views = new_config["views"]
+            changed = False
+
+            for ref in sorted(refs):
+                key = make_view_key(dashboard_path, ref)
+                found = find_view(new_views, ref)
+                if found is None:
+                    result["skipped"].append(
+                        {
+                            "dashboard": dashboard_path,
+                            "view": ref,
+                            "reason": "vue_introuvable",
+                        }
+                    )
+                    continue
+                _, view = found
+                current = view.get("visible", _MISSING)
+
+                if key in desired:
+                    if key not in originals:
+                        originals[key] = (
+                            {"present": False}
+                            if current is _MISSING
+                            else {"present": True, "value": deepcopy(current)}
+                        )
+                        originals_changed = True
+                    target: Any = [{"user": uid} for uid in sorted(desired[key])]
+                    if current is not _MISSING and current == target:
+                        result["unchanged"].append(key)
+                        continue
+                    view["visible"] = target
+                    changed = True
+                    result["updated"].append(key)
+                elif key in originals:
+                    original = originals.pop(key)
+                    originals_changed = True
+                    if original.get("present"):
+                        if current is not _MISSING and current == original.get("value"):
+                            continue
+                        view["visible"] = deepcopy(original.get("value"))
+                    else:
+                        if current is _MISSING:
+                            continue
+                        view.pop("visible", None)
+                    changed = True
+                    result["restored"].append(key)
+
+            if changed:
+                backup = await self._async_backup(dashboard_path, config)
+                result["backups"].append(backup)
+                await dashboard.async_save(new_config)
+                _LOGGER.debug("Dashboard %s mis à jour par Groupexa", dashboard_path)
+
+        if originals_changed:
+            await self._async_save_originals()
+
+        self.last_result = result
+        return result

@@ -1,0 +1,168 @@
+"""Intégration Groupexa : groupes de personnes pour Home Assistant."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import probatio
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.helpers.typing import ConfigType
+
+from .const import (
+    CONF_GROUP,
+    CONF_MEMBER,
+    CONF_PERSONS,
+    CONF_USERS,
+    CONF_VIEWS,
+    DOMAIN,
+    SERVICE_ADD_MEMBER,
+    SERVICE_REMOVE_MEMBER,
+    SERVICE_SYNC,
+)
+from .lovelace_sync import LovelaceSync, entry_settings
+
+_LOGGER = logging.getLogger(__name__)
+
+PLATFORMS: list[Platform] = [Platform.SENSOR]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+type GroupexaConfigEntry = ConfigEntry
+
+SERVICE_SYNC_SCHEMA = probatio.Schema({})
+SERVICE_MEMBER_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(CONF_GROUP): cv.string,
+        probatio.Required(CONF_MEMBER): cv.string,
+    }
+)
+
+
+def _manager(hass: HomeAssistant) -> LovelaceSync:
+    return hass.data[DOMAIN]
+
+
+async def _async_check_admin(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Refuse l'appel si un utilisateur non administrateur en est à l'origine.
+
+    Les appels internes sans utilisateur (automatisations, scripts système)
+    restent autorisés.
+    """
+    user_id = call.context.user_id
+    if user_id is None:
+        return
+    user = await hass.auth.async_get_user(user_id)
+    if user is None or not user.is_admin:
+        raise Unauthorized(context=call.context)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Met en place le gestionnaire et les services."""
+    manager = LovelaceSync(hass)
+    hass.data[DOMAIN] = manager
+
+    async def _handle_sync(call: ServiceCall) -> dict[str, Any]:
+        await _async_check_admin(hass, call)
+        return await manager.async_sync()
+
+    def _resolve_member(member: str) -> tuple[str, str]:
+        member = member.strip()
+        if member.startswith("person."):
+            return CONF_PERSONS, member
+        return CONF_USERS, member
+
+    async def _async_change_member(call: ServiceCall, add: bool) -> None:
+        await _async_check_admin(hass, call)
+        entry = manager.find_group(call.data[CONF_GROUP])
+        if entry is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="group_not_found",
+                translation_placeholders={"group": call.data[CONF_GROUP]},
+            )
+        key, member = _resolve_member(call.data[CONF_MEMBER])
+        settings = entry_settings(entry)
+        members = list(settings[key])
+        if add and member not in members:
+            members.append(member)
+        elif not add and member in members:
+            members.remove(member)
+        else:
+            return
+        options = {
+            CONF_USERS: settings[CONF_USERS],
+            CONF_PERSONS: settings[CONF_PERSONS],
+            CONF_VIEWS: settings[CONF_VIEWS],
+            key: members,
+        }
+        # La mise à jour déclenche le rechargement de l'entrée, puis la synchro.
+        hass.config_entries.async_update_entry(entry, options=options)
+
+    async def _handle_add(call: ServiceCall) -> None:
+        await _async_change_member(call, True)
+
+    async def _handle_remove(call: ServiceCall) -> None:
+        await _async_change_member(call, False)
+
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_SYNC,
+        _handle_sync,
+        schema=SERVICE_SYNC_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_ADD_MEMBER, _handle_add, schema=SERVICE_MEMBER_SCHEMA
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_REMOVE_MEMBER,
+        _handle_remove,
+        schema=SERVICE_MEMBER_SCHEMA,
+    )
+
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) -> bool:
+    """Configure un groupe."""
+    manager = _manager(hass)
+    manager.excluded_entries.discard(entry.entry_id)
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+
+    await manager.async_sync()
+    return True
+
+
+async def _async_update_listener(
+    hass: HomeAssistant, entry: GroupexaConfigEntry
+) -> None:
+    """Recharge le groupe quand ses options changent."""
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) -> bool:
+    """Décharge un groupe."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) -> None:
+    """Un groupe est supprimé : on recalcule les vues sans lui."""
+    manager: LovelaceSync | None = hass.data.get(DOMAIN)
+    if manager is None:
+        return
+    manager.excluded_entries.add(entry.entry_id)
+    try:
+        await manager.async_sync()
+    finally:
+        manager.excluded_entries.discard(entry.entry_id)

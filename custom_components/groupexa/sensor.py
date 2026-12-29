@@ -1,0 +1,78 @@
+"""Capteur par groupe : nombre de membres présents."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_STATE_CHANGED, STATE_HOME
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .const import DOMAIN
+from .lovelace_sync import LovelaceSync
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Ajoute le capteur du groupe."""
+    async_add_entities([GroupexaGroupSensor(hass.data[DOMAIN], entry)])
+
+
+class GroupexaGroupSensor(SensorEntity):
+    """Nombre de membres présents (personnes dont l'état est « home »)."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "present_members"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:account-group"
+    _attr_should_poll = False
+
+    def __init__(self, manager: LovelaceSync, entry: ConfigEntry) -> None:
+        """Initialise le capteur."""
+        self._manager = manager
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_present_members"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+            manufacturer="Groupexa",
+            entry_type=DeviceEntryType.SERVICE,
+        )
+
+    async def async_added_to_hass(self) -> None:
+        """Suit les changements d'état des personnes."""
+        self.async_on_remove(
+            self.hass.bus.async_listen(EVENT_STATE_CHANGED, self._handle_state_change)
+        )
+
+    @callback
+    def _handle_state_change(self, event: Event[EventStateChangedData]) -> None:
+        if event.data["entity_id"].startswith("person."):
+            self.async_write_ha_state()
+
+    def _members(self) -> list[dict[str, Any]]:
+        return self._manager.members(self._entry)
+
+    @property
+    def native_value(self) -> int:
+        """Nombre de membres présents."""
+        return sum(1 for m in self._members() if m["state"] == STATE_HOME)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Liste des membres et des membres présents."""
+        members = self._members()
+        return {
+            "group": self._entry.title,
+            "members": [m["id"] for m in members],
+            "member_names": [m["name"] for m in members],
+            "present": [m["id"] for m in members if m["state"] == STATE_HOME],
+            "member_count": len(members),
+            "user_ids": self._manager.resolve_user_ids(self._entry),
+        }

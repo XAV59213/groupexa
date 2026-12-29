@@ -1,0 +1,28 @@
+sync:
+  fields: {}
+
+add_member:
+  fields:
+    group:
+      required: true
+      example: Famille
+      selector:
+        text:
+    member:
+      required: true
+      example: person.marie
+      selector:
+        text:
+
+remove_member:
+  fields:
+    group:
+      required: true
+      example: Famille
+      selector:
+        text:
+    member:
+      required: true
+      example: person.marie
+      selector:
+        text:
