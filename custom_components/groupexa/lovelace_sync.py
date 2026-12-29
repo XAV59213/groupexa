@@ -118,6 +118,7 @@ class LovelaceSync:
         self._originals: dict[str, Any] | None = None
         self._lock = asyncio.Lock()
         self.excluded_entries: set[str] = set()
+        self.loaded_entries: set[str] = set()
         self.last_result: dict[str, Any] = {}
 
     # ------------------------------------------------------------------ groupes
@@ -273,6 +274,209 @@ class LovelaceSync:
                     }
                 )
         return result
+
+    async def async_list_dashboards(self) -> list[dict[str, Any]]:
+        """Liste tous les dashboards (storage et YAML) avec leurs vues."""
+        labels = await async_get_labels(self.hass)
+        linked_by_view: dict[str, list[dict[str, str]]] = {}
+        for entry in self.group_entries():
+            for raw_key in entry_settings(entry)[CONF_VIEWS]:
+                dash, view = split_view_key(raw_key)
+                norm = make_view_key(dash, view)
+                linked_by_view.setdefault(norm, []).append(
+                    {"entry_id": entry.entry_id, "name": entry.title}
+                )
+
+        result: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        items = sorted(self._dashboards().items(), key=lambda kv: kv[0] is None)
+        for key, dashboard in items:
+            url_path = DEFAULT_DASHBOARD if key in (None, DEFAULT_DASHBOARD) else key
+            if url_path in seen:
+                continue
+            mode = getattr(dashboard, "mode", None) or "unknown"
+            editable = mode == MODE_STORAGE
+            dash_title = (dashboard.config or {}).get("title") or (
+                labels["labels.default_dashboard"]
+                if url_path == DEFAULT_DASHBOARD
+                else url_path
+            )
+            views_out: list[dict[str, Any]] = []
+            config_loaded = False
+            try:
+                config = await dashboard.async_load(False)
+                config_loaded = True
+            except ConfigNotFound:
+                if key is None:
+                    continue
+                config = {}
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Dashboard %s illisible : %s", url_path, err)
+                config = {}
+            seen.add(url_path)
+            if config_loaded:
+                for index, view in enumerate(config.get("views") or []):
+                    if not isinstance(view, dict):
+                        continue
+                    ref = view_ref(view, index)
+                    vkey = make_view_key(url_path, ref)
+                    visible = view.get("visible")
+                    if isinstance(visible, list):
+                        visible_users = [
+                            item["user"]
+                            for item in visible
+                            if isinstance(item, dict)
+                            and isinstance(item.get("user"), str)
+                        ]
+                        visible_mode = "users"
+                    elif visible is False:
+                        visible_users = []
+                        visible_mode = "none"
+                    else:
+                        visible_users = []
+                        visible_mode = "all"
+                    views_out.append(
+                        {
+                            "key": vkey,
+                            "ref": ref,
+                            "title": view.get("title") or ref,
+                            "path": view.get("path"),
+                            "icon": view.get("icon"),
+                            "visible_mode": visible_mode,
+                            "visible_users": visible_users,
+                            "linked_groups": linked_by_view.get(vkey, []),
+                        }
+                    )
+            result.append(
+                {
+                    "url_path": url_path,
+                    "title": dash_title,
+                    "mode": mode,
+                    "editable": editable,
+                    "views": views_out,
+                }
+            )
+        return result
+
+    async def async_list_backups(self) -> list[dict[str, Any]]:
+        """Liste les sauvegardes de dashboards (plus récentes en premier)."""
+        backup_dir = Path(self.hass.config.path(BACKUP_DIR))
+
+        def _scan() -> list[dict[str, Any]]:
+            if not backup_dir.is_dir():
+                return []
+            items: list[dict[str, Any]] = []
+            for path in sorted(backup_dir.glob("*.json"), reverse=True):
+                if not path.is_file():
+                    continue
+                try:
+                    raw = json.loads(path.read_text(encoding="utf-8"))
+                    size = path.stat().st_size
+                except (OSError, ValueError):
+                    continue
+                if not isinstance(raw, dict) or not isinstance(raw.get("config"), dict):
+                    continue
+                items.append(
+                    {
+                        "filename": path.name,
+                        "dashboard": str(raw.get("dashboard") or ""),
+                        "saved_at": str(raw.get("saved_at") or ""),
+                        "size": size,
+                    }
+                )
+            items.sort(key=lambda x: x["saved_at"], reverse=True)
+            return items
+
+        return await self.hass.async_add_executor_job(_scan)
+
+    async def async_restore_backup(self, filename: str) -> dict[str, Any]:
+        """Restaure une sauvegarde de dashboard après sauvegarde de sécurité."""
+        async with self._lock:
+            clean = filename.strip()
+            if (
+                not clean
+                or "/" in clean
+                or chr(92) in clean
+                or chr(92) in clean
+                or not clean.endswith(".json")
+            ):
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="backup_not_found",
+                    translation_placeholders={"filename": filename},
+                )
+            backup_dir = Path(self.hass.config.path(BACKUP_DIR)).resolve()
+            target = (backup_dir / clean).resolve()
+            if target.parent != backup_dir or not target.is_file():
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="backup_not_found",
+                    translation_placeholders={"filename": filename},
+                )
+
+            def _read() -> Any:
+                return json.loads(target.read_text(encoding="utf-8"))
+
+            try:
+                raw = await self.hass.async_add_executor_job(_read)
+            except (OSError, ValueError) as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="backup_invalid",
+                    translation_placeholders={"filename": filename},
+                ) from err
+
+            if (
+                not isinstance(raw, dict)
+                or not isinstance(raw.get("dashboard"), str)
+                or not isinstance(raw.get("config"), dict)
+            ):
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="backup_invalid",
+                    translation_placeholders={"filename": filename},
+                )
+
+            dashboard_path = raw["dashboard"] or DEFAULT_DASHBOARD
+            dashboard = self._get_dashboard(dashboard_path)
+            if dashboard is None:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="dashboard_not_found",
+                    translation_placeholders={"dashboard": dashboard_path},
+                )
+            if not self._is_storage(dashboard):
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="dashboard_not_storage",
+                    translation_placeholders={"dashboard": dashboard_path},
+                )
+
+            safety_backup: str | None = None
+            try:
+                current = await dashboard.async_load(False)
+            except ConfigNotFound:
+                current = None
+            if isinstance(current, dict):
+                safety_backup = await self._async_backup(dashboard_path, current)
+
+            try:
+                await dashboard.async_save(deepcopy(raw["config"]))
+            except (HomeAssistantError, OSError) as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="save_failed",
+                    translation_placeholders={
+                        "dashboard": dashboard_path,
+                        "error": str(err),
+                    },
+                ) from err
+
+            return {
+                "restored": clean,
+                "dashboard": dashboard_path,
+                "safety_backup": safety_backup,
+            }
 
     # ----------------------------------------------------------------- stockage
     async def _async_load_originals(self) -> dict[str, Any]:

@@ -29,7 +29,9 @@ from .const import (
     SERVICE_REMOVE_MEMBER,
     SERVICE_SYNC,
 )
+from .frontend import async_register_panel, async_unregister_panel
 from .lovelace_sync import LovelaceSync, entry_settings
+from .websocket_api import async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -134,6 +136,24 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         schema=SERVICE_MEMBER_SCHEMA,
     )
 
+    async_register_websocket_commands(hass)
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) -> bool:
+    """Migre sans perte une entrée 0.1.0 (version 1.1) vers 0.2.0 (version 1.2)."""
+    if entry.version == 1 and entry.minor_version < 2:
+        data = dict(entry.data)
+        data.setdefault("name", entry.title)
+        for key in (CONF_USERS, CONF_PERSONS, CONF_VIEWS):
+            raw = data.get(key) or []
+            data[key] = list(dict.fromkeys(str(v) for v in raw if v))
+        hass.config_entries.async_update_entry(
+            entry,
+            data=data,
+            minor_version=2,
+        )
+        _LOGGER.debug("Entrée Groupexa %s migrée vers le format 1.2", entry.entry_id)
     return True
 
 
@@ -145,6 +165,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) -> 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
+    manager.loaded_entries.add(entry.entry_id)
+    await async_register_panel(hass)
     await manager.async_sync()
     return True
 
@@ -157,8 +179,15 @@ async def _async_update_listener(
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) -> bool:
-    """Décharge un groupe."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    """Décharge un groupe et retire le panneau si c'est le dernier."""
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        manager: LovelaceSync | None = hass.data.get(DOMAIN)
+        if manager is not None:
+            manager.loaded_entries.discard(entry.entry_id)
+            if not manager.loaded_entries:
+                async_unregister_panel(hass)
+    return unloaded
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: GroupexaConfigEntry) -> None:

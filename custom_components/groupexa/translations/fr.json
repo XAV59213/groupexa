@@ -20,7 +20,8 @@
       "name_required": "Le nom du groupe est obligatoire."
     },
     "abort": {
-      "already_configured": "Un groupe portant ce nom existe déjà."
+      "already_configured": "Un groupe portant ce nom existe déjà.",
+      "name_required": "Le nom du groupe est obligatoire."
     }
   },
   "options": {
@@ -114,6 +115,24 @@
     },
     "save_failed": {
       "message": "Impossible d'enregistrer le tableau de bord {dashboard} : {error}."
+    },
+    "group_exists": {
+      "message": "Un groupe portant le nom « {group} » existe déjà."
+    },
+    "name_required": {
+      "message": "Le nom du groupe est obligatoire."
+    },
+    "backup_not_found": {
+      "message": "Sauvegarde « {filename} » introuvable."
+    },
+    "backup_invalid": {
+      "message": "La sauvegarde « {filename} » est invalide ou illisible."
+    },
+    "dashboard_not_found": {
+      "message": "Tableau de bord « {dashboard} » introuvable."
+    },
+    "dashboard_not_storage": {
+      "message": "Le tableau de bord « {dashboard} » n'est pas en mode storage."
     }
   },
   "selector": {

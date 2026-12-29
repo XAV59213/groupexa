@@ -34,6 +34,7 @@ class GroupexaConfigFlow(ConfigFlow, domain=DOMAIN):
     """Création d'un groupe."""
 
     VERSION = 1
+    MINOR_VERSION = 2
 
     async def _async_user_options(self) -> list[selector.SelectOptionDict]:
         users = await self.hass.auth.async_get_users()
@@ -80,6 +81,23 @@ class GroupexaConfigFlow(ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    async def async_step_panel(self, data: dict[str, Any]) -> ConfigFlowResult:
+        """Création programmatique d'un groupe depuis le panneau latéral."""
+        name = str(data.get(CONF_NAME, "")).strip()
+        if not name:
+            return self.async_abort(reason="name_required")
+        await self.async_set_unique_id(slugify(name))
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title=name,
+            data={
+                CONF_NAME: name,
+                CONF_USERS: list(dict.fromkeys(data.get(CONF_USERS) or [])),
+                CONF_PERSONS: list(dict.fromkeys(data.get(CONF_PERSONS) or [])),
+                CONF_VIEWS: list(dict.fromkeys(data.get(CONF_VIEWS) or [])),
+            },
+        )
 
     @staticmethod
     @callback

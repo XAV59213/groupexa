@@ -36,6 +36,13 @@ def auto_enable_custom_integrations(enable_custom_integrations):
     yield
 
 
+@pytest.fixture(autouse=True)
+def fake_frontend_deps(hass: HomeAssistant):
+    """Marque frontend et panel_custom comme chargés (hass_frontend absent en test)."""
+    hass.config.components.update({"frontend", "panel_custom"})
+    yield
+
+
 @pytest.fixture
 def lovelace_storage(hass_storage: dict[str, Any]) -> dict[str, Any]:
     """Prépare un dashboard par défaut et un dashboard « autre » en mode storage."""

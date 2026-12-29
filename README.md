@@ -26,7 +26,7 @@ Quand un membre est ajouté ou retiré d'un groupe, **toutes les vues liées à 
 
 > ⚠️ **Avertissement sécurité** : masquer une vue **n'est pas une sécurité**. La visibilité d'une vue est une simple règle d'affichage côté interface. Un utilisateur non administrateur peut toujours lire les états des entités via l'API de Home Assistant (et donc voir les données même si la vue est masquée). N'utilisez pas Groupexa pour protéger des informations sensibles.
 
-## ✨ Fonctionnalités (phase 1)
+## ✨ Fonctionnalités
 
 - ✅ Un groupe = une entrée de configuration (nom, membres : utilisateurs et/ou personnes).
 - ✅ Options du groupe : modifier les membres et choisir les **vues liées** (sélection tableau de bord / vue, dashboards en mode *storage* uniquement).
@@ -37,6 +37,7 @@ Quand un membre est ajouté ou retiré d'un groupe, **toutes les vues liées à 
 - ✅ Quand une vue n'est plus liée à aucun groupe (ou que le groupe est supprimé), sa visibilité d'origine est restaurée.
 - ✅ Un capteur par groupe : nombre de membres présents (personne à l'état `home`), avec la liste des membres et des présents en attributs.
 - ✅ Services `groupexa.sync`, `groupexa.add_member`, `groupexa.remove_member`.
+- ✅ **Panneau latéral « Groupexa »** dans le menu de gauche (réservé aux administrateurs) : gestion complète des groupes, membres, vues liées, matrice « Qui voit quoi », resynchronisation et restauration des sauvegardes.
 - ✅ Gestion réservée aux administrateurs (voir plus bas).
 - ✅ Interface entièrement en **français et en anglais**, selon la langue de Home Assistant : création et modification des groupes, capteur et ses attributs, services et messages d'erreur.
 
@@ -54,7 +55,8 @@ Seuls les **administrateurs** Home Assistant peuvent gérer les groupes (créer,
 
 - **Config flow et options flow** : Home Assistant réserve lui-même ces écrans aux administrateurs. Les vues HTTP `/api/config/config_entries/flow` et `/api/config/config_entries/options/flow`, ainsi que la suppression d'une entrée, sont protégées par `@require_admin` / `@websocket_api.require_admin` côté Home Assistant (vérifié dans le code de HA 2026.10 et couvert par les tests).
 - **Services** `groupexa.sync`, `groupexa.add_member` et `groupexa.remove_member` : vérifient que l'utilisateur à l'origine de l'appel (`call.context.user_id`) est administrateur ; sinon l'appel est refusé (`Unauthorized`). Les appels internes sans utilisateur (automatisations, scripts) restent autorisés.
-- **Panneau / commandes WebSocket** : la phase 1 n'en fournit pas. Si un panneau est ajouté, il sera enregistré avec `require_admin=True`, et toute commande WebSocket d'écriture portera `@websocket_api.require_admin`.
+- **Panneau latéral** : enregistré avec `require_admin=True` (invisible dans le menu de gauche et inaccessible aux non-admins).
+- **Commandes WebSocket** (`groupexa/*`) : **toutes** (lecture comprise) portent `@websocket_api.require_admin` et renvoient des erreurs traduites.
 
 ## 📦 Installation via HACS (dépôt personnalisé)
 
@@ -68,6 +70,17 @@ Seuls les **administrateurs** Home Assistant peuvent gérer les groupes (créer,
 4. Installez **Groupexa**, puis redémarrez Home Assistant.
 
 Installation manuelle : copiez le dossier `custom_components/groupexa` dans le dossier `custom_components` de votre configuration, puis redémarrez.
+
+## 🧭 Panneau latéral « Groupexa » (menu de gauche)
+
+Dès qu'au moins un groupe est configuré, une entrée **Groupexa** (icône `mdi:account-group`) apparaît dans le menu latéral de Home Assistant, **uniquement pour les administrateurs**. Le panneau suit automatiquement la langue de l'utilisateur (français ou anglais) et le thème clair/sombre de Home Assistant.
+
+- **Onglet Groupes** : liste des groupes avec nombre de membres présents et vues liées ; créer, renommer ou supprimer un groupe (avec confirmation) ; cocher/décocher les utilisateurs (hors comptes système) et les personnes (`person.*`) ; lier ou délier les vues par tableau de bord (les tableaux de bord YAML sont affichés comme non gérables).
+- **Onglet Qui voit quoi** : matrice des vues en mode *storage* par groupe ou par utilisateur.
+- **Onglet Sauvegardes** : liste des sauvegardes créées avant écriture, avec restauration en un clic (après confirmation et sauvegarde de sécurité préalable).
+- **Barre supérieure** : bouton **Resynchroniser** et rappel permanent de l'avertissement sécurité.
+
+Le panneau n'est enregistré qu'une seule fois même avec plusieurs groupes, et est retiré proprement si le dernier groupe est déchargé. Les groupes existants de la version 0.1.0 sont conservés et migrés sans perte (architecture conservée : une entrée de configuration par groupe, création depuis le panneau via un flux programmatique).
 
 ## ⚙️ Configuration
 
@@ -124,12 +137,11 @@ Format de `visible` attendu par le frontend : absent ou `true` = tout le monde, 
 
 - Conditions « Utilisateur » sur les cartes et les sections, pilotées par les groupes.
 - Gestion de la visibilité des tableaux de bord eux-mêmes.
-- Panneau d'administration dédié (réservé aux admins) pour gérer groupes, membres et vues.
 - Carte Lovelace pour afficher les groupes et leurs membres présents.
 
 ## 🧪 Développement
 
-Les tests vérifient notamment que `translations/fr.json` et `translations/en.json` contiennent exactement les mêmes clés que `strings.json`.
+Les tests vérifient notamment que `translations/fr.json` et `translations/en.json` contiennent exactement les mêmes clés que `strings.json`, ainsi que la parité FR/EN de `frontend/translations.json`.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate

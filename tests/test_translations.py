@@ -159,3 +159,20 @@ async def test_entity_and_errors_follow_language(
             view="lovelace|disparue"
         ),
     } in views.config["options"]
+
+
+def test_panel_translations_parity() -> None:
+    """Les traductions FR et EN du panneau latéral ont exactement les mêmes clés."""
+    panel_i18n = json.loads(
+        (BASE / "frontend" / "translations.json").read_text(encoding="utf-8")
+    )
+    assert set(panel_i18n.keys()) == {"fr", "en"}
+    fr = panel_i18n["fr"]
+    en = panel_i18n["en"]
+    assert fr.keys() == en.keys()
+    for key in fr:
+        assert isinstance(fr[key], str) and fr[key].strip(), key
+        assert isinstance(en[key], str) and en[key].strip(), key
+        assert set(re.findall(r"\{(\w+)\}", fr[key])) == set(
+            re.findall(r"\{(\w+)\}", en[key])
+        ), key

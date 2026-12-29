@@ -26,7 +26,7 @@ When a member is added to or removed from a group, **all views linked to that gr
 
 > ⚠️ **Security warning**: hiding a view **is not a security measure**. View visibility is only a display rule in the interface. A non-administrator user can still read entity states through the Home Assistant API (and therefore see the data even if the view is hidden). Do not use Groupexa to protect sensitive information.
 
-## ✨ Features (phase 1)
+## ✨ Features
 
 - ✅ One group = one configuration entry (name, members: users and/or persons).
 - ✅ Group options: change members and choose **linked views** (dashboard / view selection, *storage* mode dashboards only).
@@ -37,6 +37,7 @@ When a member is added to or removed from a group, **all views linked to that gr
 - ✅ When a view is no longer linked to any group (or the group is deleted), its original visibility is restored.
 - ✅ One sensor per group: number of members present (person state `home`), with the list of members and present members as attributes.
 - ✅ Services `groupexa.sync`, `groupexa.add_member`, `groupexa.remove_member`.
+- ✅ **"Groupexa" sidebar panel** in the left menu (administrators only): full management of groups, members, linked views, "Who sees what" matrix, resynchronization and backup restoration.
 - ✅ Management restricted to administrators (see below).
 - ✅ Interface fully available in **French and English**, depending on the Home Assistant language: creating and editing groups, sensor and its attributes, services and error messages.
 
@@ -54,7 +55,8 @@ Only Home Assistant **administrators** can manage groups (create, edit, delete, 
 
 - **Config flow and options flow**: Home Assistant itself restricts these screens to administrators. The HTTP endpoints `/api/config/config_entries/flow` and `/api/config/config_entries/options/flow`, as well as deleting an entry, are protected by `@require_admin` / `@websocket_api.require_admin` on the Home Assistant side (checked in the HA 2026.10 code and covered by tests).
 - **Services** `groupexa.sync`, `groupexa.add_member` and `groupexa.remove_member`: check that the user making the call (`call.context.user_id`) is an administrator; otherwise the call is refused (`Unauthorized`, with a translated message). Internal calls without a user (automations, scripts) remain allowed.
-- **Panel / WebSocket commands**: phase 1 provides none. If a panel is added, it will be registered with `require_admin=True`, and every WebSocket write command will use `@websocket_api.require_admin`.
+- **Sidebar panel**: registered with `require_admin=True` (hidden from the left menu and inaccessible to non-administrators).
+- **WebSocket commands** (`groupexa/*`): **all** of them (including reads) use `@websocket_api.require_admin` and return translated error messages.
 
 ## 📦 Installation via HACS (custom repository)
 
@@ -68,6 +70,17 @@ Only Home Assistant **administrators** can manage groups (create, edit, delete, 
 4. Install **Groupexa**, then restart Home Assistant.
 
 Manual installation: copy the `custom_components/groupexa` folder into the `custom_components` folder of your configuration, then restart.
+
+## 🧭 "Groupexa" sidebar panel (left menu)
+
+As soon as at least one group is configured, a **Groupexa** entry (`mdi:account-group` icon) appears in the Home Assistant sidebar, **for administrators only**. The panel automatically follows the user's language (French or English) and Home Assistant's light/dark theme.
+
+- **Groups tab**: list of groups with present member count and linked views; create, rename or delete a group (with confirmation); toggle non-system users and `person.*` entities; link or unlink views grouped by dashboard (YAML dashboards are shown as read-only / not manageable).
+- **Who sees what tab**: matrix of *storage* mode views by group or by user.
+- **Backups tab**: list of automatic pre-write backups, with one-click restore (after confirmation and an automatic safety backup of the current state).
+- **Top bar**: **Resynchronize** button and a permanent security reminder banner.
+
+The panel is registered only once even with multiple groups, and is cleanly removed when the last group entry is unloaded. Existing 0.1.0 groups are preserved and migrated without data loss (one config entry per group is preserved; groups created from the panel use a programmatic config flow).
 
 ## ⚙️ Configuration
 
@@ -124,12 +137,11 @@ data:
 
 - "User" conditions on cards and sections, driven by groups.
 - Visibility management for the dashboards themselves.
-- Dedicated administration panel (administrators only) to manage groups, members and views.
 - Lovelace card showing groups and their present members.
 
 ## 🧪 Development
 
-The tests check, among other things, that `translations/fr.json` and `translations/en.json` contain exactly the same keys as `strings.json`.
+The tests check, among other things, that `translations/fr.json` and `translations/en.json` contain exactly the same keys as `strings.json`, as well as FR/EN parity for `frontend/translations.json`.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate

@@ -20,7 +20,8 @@
       "name_required": "The group name is required."
     },
     "abort": {
-      "already_configured": "A group with this name already exists."
+      "already_configured": "A group with this name already exists.",
+      "name_required": "The group name is required."
     }
   },
   "options": {
@@ -114,6 +115,24 @@
     },
     "save_failed": {
       "message": "Could not save dashboard {dashboard}: {error}."
+    },
+    "group_exists": {
+      "message": "A group named {group} already exists."
+    },
+    "name_required": {
+      "message": "The group name is required."
+    },
+    "backup_not_found": {
+      "message": "Backup {filename} not found."
+    },
+    "backup_invalid": {
+      "message": "Backup {filename} is invalid or unreadable."
+    },
+    "dashboard_not_found": {
+      "message": "Dashboard {dashboard} not found."
+    },
+    "dashboard_not_storage": {
+      "message": "Dashboard {dashboard} is not in storage mode."
     }
   },
   "selector": {
