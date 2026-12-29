@@ -42,6 +42,7 @@ from homeassistant.components.lovelace.const import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
@@ -58,6 +59,7 @@ from .const import (
     STORAGE_VERSION,
     VIEW_SEP,
 )
+from .localization import async_get_labels
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -238,6 +240,7 @@ class LovelaceSync:
 
     async def async_list_views(self) -> list[dict[str, str]]:
         """Liste les vues des dashboards en mode storage (pour le sélecteur)."""
+        labels = await async_get_labels(self.hass)
         result: list[dict[str, str]] = []
         seen: set[str] = set()
         items = sorted(self._dashboards().items(), key=lambda kv: kv[0] is None)
@@ -253,7 +256,11 @@ class LovelaceSync:
                 _LOGGER.debug("Dashboard %s illisible : %s", url_path, err)
                 continue
             seen.add(url_path)
-            dash_title = (dashboard.config or {}).get("title") or url_path
+            dash_title = (dashboard.config or {}).get("title") or (
+                labels["labels.default_dashboard"]
+                if url_path == DEFAULT_DASHBOARD
+                else url_path
+            )
             for index, view in enumerate(config.get("views") or []):
                 if not isinstance(view, dict):
                     continue
@@ -302,7 +309,14 @@ class LovelaceSync:
             for stale in old[:-BACKUP_KEEP]:
                 stale.unlink(missing_ok=True)
 
-        await self.hass.async_add_executor_job(_write)
+        try:
+            await self.hass.async_add_executor_job(_write)
+        except OSError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="backup_failed",
+                translation_placeholders={"dashboard": dashboard, "error": str(err)},
+            ) from err
         return str(path)
 
     # --------------------------------------------------------------------- sync
@@ -426,11 +440,26 @@ class LovelaceSync:
             if changed:
                 backup = await self._async_backup(dashboard_path, config)
                 result["backups"].append(backup)
-                await dashboard.async_save(new_config)
+                try:
+                    await dashboard.async_save(new_config)
+                except (HomeAssistantError, OSError) as err:
+                    raise HomeAssistantError(
+                        translation_domain=DOMAIN,
+                        translation_key="save_failed",
+                        translation_placeholders={
+                            "dashboard": dashboard_path,
+                            "error": str(err),
+                        },
+                    ) from err
                 _LOGGER.debug("Dashboard %s mis à jour par Groupexa", dashboard_path)
 
         if originals_changed:
             await self._async_save_originals()
+
+        if result["skipped"]:
+            labels = await async_get_labels(self.hass)
+            for skipped in result["skipped"]:
+                skipped["message"] = labels[f"skip_reason.{skipped['reason']}"]
 
         self.last_result = result
         return result

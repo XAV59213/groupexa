@@ -34,7 +34,9 @@
           "views": "Linked views"
         },
         "data_description": {
-          "views": "Views of dashboards in storage mode. Format: dashboard > view."
+          "views": "Views of dashboards in storage mode. Format: dashboard > view.",
+          "users": "Home Assistant user accounts that belong to the group.",
+          "persons": "person.* entities that belong to the group. They are mapped to a user through their user_id attribute."
         }
       }
     }
@@ -42,7 +44,27 @@
   "entity": {
     "sensor": {
       "present_members": {
-        "name": "Members present"
+        "name": "Members present",
+        "state_attributes": {
+          "group": {
+            "name": "Group"
+          },
+          "members": {
+            "name": "Members"
+          },
+          "member_names": {
+            "name": "Member names"
+          },
+          "present": {
+            "name": "Members present"
+          },
+          "member_count": {
+            "name": "Number of members"
+          },
+          "user_ids": {
+            "name": "User IDs"
+          }
+        }
       }
     }
   },
@@ -83,6 +105,33 @@
   "exceptions": {
     "group_not_found": {
       "message": "Group {group} not found."
+    },
+    "admin_required": {
+      "message": "Only administrators can manage Groupexa groups and views."
+    },
+    "backup_failed": {
+      "message": "Could not back up dashboard {dashboard}: {error}. No changes were written to this dashboard."
+    },
+    "save_failed": {
+      "message": "Could not save dashboard {dashboard}: {error}."
+    }
+  },
+  "selector": {
+    "labels": {
+      "options": {
+        "default_dashboard": "Default dashboard",
+        "missing_view": "{view} (view not found)",
+        "unknown_user": "{user} (user not found)"
+      }
+    },
+    "skip_reason": {
+      "options": {
+        "dashboard_introuvable": "Dashboard not found",
+        "mode_yaml": "Read-only YAML dashboard",
+        "config_absente": "No saved configuration",
+        "pas_de_vues": "This dashboard contains no views",
+        "vue_introuvable": "View not found"
+      }
     }
   }
 }

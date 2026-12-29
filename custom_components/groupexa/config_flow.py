@@ -9,6 +9,7 @@ try:
     import probatio as vol
 except ImportError:
     import voluptuous as vol
+
 from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
@@ -19,6 +20,7 @@ from homeassistant.helpers import selector
 from homeassistant.util import slugify
 
 from .const import CONF_NAME, CONF_PERSONS, CONF_USERS, CONF_VIEWS, DOMAIN
+from .localization import async_get_labels
 from .lovelace_sync import LovelaceSync, entry_settings
 
 
@@ -105,6 +107,7 @@ class GroupexaOptionsFlow(OptionsFlow):
                 }
             )
 
+        labels = await async_get_labels(self.hass)
         users = await self.hass.auth.async_get_users()
         user_options = [
             selector.SelectOptionDict(value=user.id, label=user.name or user.id)
@@ -115,7 +118,10 @@ class GroupexaOptionsFlow(OptionsFlow):
         for user_id in settings[CONF_USERS]:
             if user_id not in known_users:
                 user_options.append(
-                    selector.SelectOptionDict(value=user_id, label=user_id)
+                    selector.SelectOptionDict(
+                        value=user_id,
+                        label=labels["labels.unknown_user"].format(user=user_id),
+                    )
                 )
 
         manager: LovelaceSync | None = self.hass.data.get(DOMAIN)
@@ -125,7 +131,12 @@ class GroupexaOptionsFlow(OptionsFlow):
         known_views = {opt["value"] for opt in view_options}
         for key in settings[CONF_VIEWS]:
             if key not in known_views:
-                view_options.append({"value": key, "label": f"{key} (?)"})
+                view_options.append(
+                    {
+                        "value": key,
+                        "label": labels["labels.missing_view"].format(view=key),
+                    }
+                )
 
         schema = vol.Schema(
             {

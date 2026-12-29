@@ -1,15 +1,22 @@
-# Groupexa — Groupes de personnes pour Home Assistant
-
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz) [![Hassfest](https://img.shields.io/github/actions/workflow/status/XAV59213/groupexa/hassfest.yml?branch=main&label=Hassfest&logo=github)](https://github.com/XAV59213/groupexa/actions/workflows/hassfest.yml) [![HACS validation](https://img.shields.io/github/actions/workflow/status/XAV59213/groupexa/hacs.yml?branch=main&label=HACS%20validation&logo=github)](https://github.com/XAV59213/groupexa/actions/workflows/hacs.yml) [![Tests](https://img.shields.io/github/actions/workflow/status/XAV59213/groupexa/tests.yml?branch=main&label=Tests&logo=github)](https://github.com/XAV59213/groupexa/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-
-[![Discuter sur Forum Domotique](docs/badges/forum-domotique-badge-40.svg)](https://forumdomotique.com) [![Découvre ma vitrine](docs/badges/vitrine-badge-40.svg)](https://xav59213.github.io/)
-
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="custom_components/groupexa/brand/dark_logo.png">
-    <img src="custom_components/groupexa/brand/logo.png" alt="Logo Groupexa" width="320">
+    <source media="(prefers-color-scheme: dark)" srcset="custom_components/groupexa/brand/dark_logo@2x.png">
+    <img src="custom_components/groupexa/brand/logo@2x.png" alt="Logo Groupexa" width="560">
   </picture>
 </p>
+
+<p align="center">
+  <img src="docs/images/banner.png" alt="Bannière Groupexa : des groupes de personnes et les vues de tableau de bord qu'ils voient" width="100%">
+</p>
+
+<p align="center"><b>🇫🇷 Français</b> · <a href="README.en.md">🇬🇧 English</a></p>
+
+# Groupexa — Groupes de personnes pour Home Assistant
+
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz) [![Hassfest](https://img.shields.io/github/actions/workflow/status/XAV59213/groupexa/hassfest.yml?branch=main&label=Hassfest&logo=github)](https://github.com/XAV59213/groupexa/actions/workflows/hassfest.yml) [![HACS validation](https://img.shields.io/github/actions/workflow/status/XAV59213/groupexa/hacs.yml?branch=main&label=HACS%20validation&logo=github)](https://github.com/XAV59213/groupexa/actions/workflows/hacs.yml) [![Tests](https://img.shields.io/github/actions/workflow/status/XAV59213/groupexa/tests.yml?branch=main&label=Tests&logo=github)](https://github.com/XAV59213/groupexa/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![GitHub Stars](https://img.shields.io/github/stars/XAV59213/groupexa?style=social)](https://github.com/XAV59213/groupexa/stargazers)
+
+[![Discuter sur Forum Domotique](docs/badges/forum-domotique-badge-40.svg)](https://forumdomotique.com)
+[![Découvre ma vitrine](docs/badges/vitrine-badge-40.svg)](https://xav59213.github.io/)
 
 **Groupexa** (`groupexa`) est une intégration personnalisée pour [Home Assistant](https://www.home-assistant.io) qui ajoute ce qui manque nativement : des **groupes de personnes**.
 
@@ -31,17 +38,29 @@ Quand un membre est ajouté ou retiré d'un groupe, **toutes les vues liées à 
 - ✅ Un capteur par groupe : nombre de membres présents (personne à l'état `home`), avec la liste des membres et des présents en attributs.
 - ✅ Services `groupexa.sync`, `groupexa.add_member`, `groupexa.remove_member`.
 - ✅ Gestion réservée aux administrateurs (voir plus bas).
-- ✅ Interface en français et en anglais.
+- ✅ Interface entièrement en **français et en anglais**, selon la langue de Home Assistant : création et modification des groupes, capteur et ses attributs, services et messages d'erreur.
+
+### Fonctionnement en un coup d'œil
+
+<p align="center">
+  <img src="docs/images/schema_groupes_vues.png" alt="Illustration : synchronisation des groupes vers les vues du tableau de bord" width="100%">
+</p>
+
+*Illustration avec des données fictives (ce n'est pas une capture d'écran).* Plusieurs groupes peuvent être liés à une même vue, comme la vue Terrasse partagée par Famille et Amis.
 
 ## 🔐 Droits : réservé aux administrateurs
 
 Seuls les **administrateurs** Home Assistant peuvent gérer les groupes (créer, modifier, supprimer, ajouter ou retirer des membres) et décider de ce que chaque groupe voit. Les non-admins ne peuvent rien modifier.
 
 - **Config flow et options flow** : Home Assistant réserve lui-même ces écrans aux administrateurs. Les vues HTTP `/api/config/config_entries/flow` et `/api/config/config_entries/options/flow`, ainsi que la suppression d'une entrée, sont protégées par `@require_admin` / `@websocket_api.require_admin` côté Home Assistant (vérifié dans le code de HA 2026.10 et couvert par les tests).
-- **Services** `groupexa.sync`, `groupexa.add_member` et `groupexa.remove_member` : enregistrés comme services admin et vérifient en plus que l'utilisateur à l'origine de l'appel (`call.context.user_id`) est administrateur ; sinon l'appel est refusé (`Unauthorized`). Les appels internes sans utilisateur (automatisations, scripts) restent autorisés.
+- **Services** `groupexa.sync`, `groupexa.add_member` et `groupexa.remove_member` : vérifient que l'utilisateur à l'origine de l'appel (`call.context.user_id`) est administrateur ; sinon l'appel est refusé (`Unauthorized`). Les appels internes sans utilisateur (automatisations, scripts) restent autorisés.
 - **Panneau / commandes WebSocket** : la phase 1 n'en fournit pas. Si un panneau est ajouté, il sera enregistré avec `require_admin=True`, et toute commande WebSocket d'écriture portera `@websocket_api.require_admin`.
 
 ## 📦 Installation via HACS (dépôt personnalisé)
+
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=XAV59213&repository=groupexa&category=integration)
+
+[![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=groupexa)
 
 1. Ouvrez **HACS** dans Home Assistant.
 2. Menu ⋮ → **Dépôts personnalisés**.
@@ -65,6 +84,12 @@ Chaque groupe crée un appareil et un capteur « Membres présents » :
 
 - état : nombre de membres présents (entité `person` à l'état `home`) ;
 - attributs : `members`, `member_names`, `present`, `member_count`, `user_ids`, `group`.
+
+<p align="center">
+  <img src="docs/images/capteur.png" alt="Illustration du capteur de membres présents et de ses attributs" width="100%">
+</p>
+
+*Illustration avec des données fictives (ce n'est pas une capture d'écran).*
 
 ### Services
 
@@ -103,6 +128,8 @@ Format de `visible` attendu par le frontend : absent ou `true` = tout le monde, 
 - Carte Lovelace pour afficher les groupes et leurs membres présents.
 
 ## 🧪 Développement
+
+Les tests vérifient notamment que `translations/fr.json` et `translations/en.json` contiennent exactement les mêmes clés que `strings.json`.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate

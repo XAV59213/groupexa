@@ -10,12 +10,12 @@ try:
     import probatio as vol
 except ImportError:
     import voluptuous as vol
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
@@ -63,7 +63,10 @@ async def _async_check_admin(hass: HomeAssistant, call: ServiceCall) -> None:
         return
     user = await hass.auth.async_get_user(user_id)
     if user is None or not user.is_admin:
-        raise Unauthorized(context=call.context)
+        err = Unauthorized(context=call.context)
+        err.translation_domain = DOMAIN
+        err.translation_key = "admin_required"
+        raise err
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -114,19 +117,17 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def _handle_remove(call: ServiceCall) -> None:
         await _async_change_member(call, False)
 
-    async_register_admin_service(
-        hass,
+    hass.services.async_register(
         DOMAIN,
         SERVICE_SYNC,
         _handle_sync,
         schema=SERVICE_SYNC_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
     )
-    async_register_admin_service(
-        hass, DOMAIN, SERVICE_ADD_MEMBER, _handle_add, schema=SERVICE_MEMBER_SCHEMA
+    hass.services.async_register(
+        DOMAIN, SERVICE_ADD_MEMBER, _handle_add, schema=SERVICE_MEMBER_SCHEMA
     )
-    async_register_admin_service(
-        hass,
+    hass.services.async_register(
         DOMAIN,
         SERVICE_REMOVE_MEMBER,
         _handle_remove,

@@ -34,7 +34,9 @@
           "views": "Vues liées"
         },
         "data_description": {
-          "views": "Vues des tableaux de bord en mode storage. Format : tableau de bord › vue."
+          "views": "Vues des tableaux de bord en mode storage. Format : tableau de bord › vue.",
+          "users": "Comptes utilisateurs Home Assistant membres du groupe.",
+          "persons": "Entités person.* membres du groupe. Elles sont converties en utilisateur via leur attribut user_id."
         }
       }
     }
@@ -42,7 +44,27 @@
   "entity": {
     "sensor": {
       "present_members": {
-        "name": "Membres présents"
+        "name": "Membres présents",
+        "state_attributes": {
+          "group": {
+            "name": "Groupe"
+          },
+          "members": {
+            "name": "Membres"
+          },
+          "member_names": {
+            "name": "Noms des membres"
+          },
+          "present": {
+            "name": "Membres présents"
+          },
+          "member_count": {
+            "name": "Nombre de membres"
+          },
+          "user_ids": {
+            "name": "Identifiants des utilisateurs"
+          }
+        }
       }
     }
   },
@@ -83,6 +105,33 @@
   "exceptions": {
     "group_not_found": {
       "message": "Groupe « {group} » introuvable."
+    },
+    "admin_required": {
+      "message": "Seuls les administrateurs peuvent gérer les groupes et les vues de Groupexa."
+    },
+    "backup_failed": {
+      "message": "Impossible de sauvegarder le tableau de bord {dashboard} : {error}. Aucune modification n'a été écrite sur ce tableau de bord."
+    },
+    "save_failed": {
+      "message": "Impossible d'enregistrer le tableau de bord {dashboard} : {error}."
+    }
+  },
+  "selector": {
+    "labels": {
+      "options": {
+        "default_dashboard": "Tableau de bord par défaut",
+        "missing_view": "{view} (vue introuvable)",
+        "unknown_user": "{user} (utilisateur introuvable)"
+      }
+    },
+    "skip_reason": {
+      "options": {
+        "dashboard_introuvable": "Tableau de bord introuvable",
+        "mode_yaml": "Tableau de bord YAML en lecture seule",
+        "config_absente": "Aucune configuration enregistrée",
+        "pas_de_vues": "Ce tableau de bord ne contient aucune vue",
+        "vue_introuvable": "Vue introuvable"
+      }
     }
   }
 }
