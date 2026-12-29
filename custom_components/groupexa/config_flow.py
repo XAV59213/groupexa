@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import probatio
+try:
+    # Home Assistant récent utilise probatio, les versions précédentes voluptuous.
+    import probatio as vol
+except ImportError:
+    import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
@@ -60,17 +64,17 @@ class GroupexaConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
 
         user_options = await self._async_user_options()
-        schema = probatio.Schema(
+        schema = vol.Schema(
             {
-                probatio.Required(CONF_NAME): selector.TextSelector(),
-                probatio.Optional(CONF_USERS, default=[]): selector.SelectSelector(
+                vol.Required(CONF_NAME): selector.TextSelector(),
+                vol.Optional(CONF_USERS, default=[]): selector.SelectSelector(
                     selector.SelectSelectorConfig(
                         options=user_options,
                         multiple=True,
                         mode=selector.SelectSelectorMode.LIST,
                     )
                 ),
-                probatio.Optional(CONF_PERSONS, default=[]): _persons_selector(),
+                vol.Optional(CONF_PERSONS, default=[]): _persons_selector(),
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
@@ -123,9 +127,9 @@ class GroupexaOptionsFlow(OptionsFlow):
             if key not in known_views:
                 view_options.append({"value": key, "label": f"{key} (?)"})
 
-        schema = probatio.Schema(
+        schema = vol.Schema(
             {
-                probatio.Optional(
+                vol.Optional(
                     CONF_USERS, default=settings[CONF_USERS]
                 ): selector.SelectSelector(
                     selector.SelectSelectorConfig(
@@ -134,10 +138,10 @@ class GroupexaOptionsFlow(OptionsFlow):
                         mode=selector.SelectSelectorMode.LIST,
                     )
                 ),
-                probatio.Optional(
+                vol.Optional(
                     CONF_PERSONS, default=settings[CONF_PERSONS]
                 ): _persons_selector(),
-                probatio.Optional(
+                vol.Optional(
                     CONF_VIEWS, default=settings[CONF_VIEWS]
                 ): selector.SelectSelector(
                     selector.SelectSelectorConfig(

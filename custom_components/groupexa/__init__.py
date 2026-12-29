@@ -5,7 +5,11 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-import probatio
+try:
+    # Home Assistant récent utilise probatio, les versions précédentes voluptuous.
+    import probatio as vol
+except ImportError:
+    import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
@@ -35,11 +39,11 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type GroupexaConfigEntry = ConfigEntry
 
-SERVICE_SYNC_SCHEMA = probatio.Schema({})
-SERVICE_MEMBER_SCHEMA = probatio.Schema(
+SERVICE_SYNC_SCHEMA = vol.Schema({})
+SERVICE_MEMBER_SCHEMA = vol.Schema(
     {
-        probatio.Required(CONF_GROUP): cv.string,
-        probatio.Required(CONF_MEMBER): cv.string,
+        vol.Required(CONF_GROUP): cv.string,
+        vol.Required(CONF_MEMBER): cv.string,
     }
 )
 

@@ -1,1 +1,4 @@
-pytest-homeassistant-custom-component
+# Versions avec lesquelles les tests ont été validés (Home Assistant 2026.10.4).
+pytest-homeassistant-custom-component==0.13.375
+# Une version plus récente de habluetooth casse la fixture Bluetooth du plugin de test.
+habluetooth==7.3.0

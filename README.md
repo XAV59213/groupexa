@@ -4,6 +4,13 @@
 
 [![Discuter sur Forum Domotique](docs/badges/forum-domotique-badge-40.svg)](https://forumdomotique.com) [![Découvre ma vitrine](docs/badges/vitrine-badge-40.svg)](https://xav59213.github.io/)
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="custom_components/groupexa/brand/dark_logo.png">
+    <img src="custom_components/groupexa/brand/logo.png" alt="Logo Groupexa" width="320">
+  </picture>
+</p>
+
 **Groupexa** (`groupexa`) est une intégration personnalisée pour [Home Assistant](https://www.home-assistant.io) qui ajoute ce qui manque nativement : des **groupes de personnes**.
 
 Home Assistant ne connaît que deux niveaux d'utilisateurs : *administrateur* et *utilisateur*. Groupexa permet de définir des groupes comme **Famille**, **Jardinier**, **Femme de ménage** ou **Amis**, avec leurs membres (utilisateurs Home Assistant et/ou entités `person.*`), puis de gérer automatiquement **quelles vues de tableau de bord chaque groupe voit**.
