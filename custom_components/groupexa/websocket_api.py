@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
@@ -96,6 +97,17 @@ async def _async_send_translated_error(
 ) -> None:
     message = await _async_translate_error(hass, key, placeholders)
     connection.send_error(msg_id, code, message)
+
+
+def _present_sensor_entity_id(hass: HomeAssistant, entry: Any) -> str:
+    """Retourne l'entity_id réel du capteur de membres présents."""
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_present_members"
+    )
+    if entity_id:
+        return entity_id
+    return f"sensor.{slugify(entry.title)}_members_present"
 
 
 async def _async_build_state(
@@ -195,7 +207,7 @@ async def _async_build_state(
                 "default_panel": settings[CONF_DEFAULT_PANEL],
                 "priority": settings[CONF_PRIORITY],
                 "repairs_count": repairs_by_entry.get(entry.entry_id, 0),
-                "sensor_entity_id": f"sensor.{slugify(entry.title)}",
+                "sensor_entity_id": _present_sensor_entity_id(hass, entry),
                 "color": settings[CONF_COLOR],
                 "icon": settings[CONF_ICON],
                 "schedule": settings[CONF_SCHEDULE],
@@ -1082,7 +1094,7 @@ async def ws_get_history(
     entity_to_entry: dict[str, tuple[str, str, str]] = {}
     for entry in manager.group_entries():
         s = entry_settings(entry)
-        eid = f"sensor.{slugify(entry.title)}"
+        eid = _present_sensor_entity_id(hass, entry)
         entity_to_entry[eid] = (entry.entry_id, entry.title, s[CONF_COLOR])
 
     history_map: dict[str, list[Any]] = {}

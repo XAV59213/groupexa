@@ -843,20 +843,23 @@ class LovelaceSync:
                     translation_key="backup_not_found",
                     translation_placeholders={"filename": filename},
                 )
-            backup_dir = Path(self.hass.config.path(BACKUP_DIR)).resolve()
-            target = (backup_dir / clean).resolve()
-            if target.parent != backup_dir or not target.is_file():
-                raise HomeAssistantError(
-                    translation_domain=DOMAIN,
-                    translation_key="backup_not_found",
-                    translation_placeholders={"filename": filename},
-                )
+            backup_dir = Path(self.hass.config.path(BACKUP_DIR))
 
             def _read() -> Any:
+                resolved_dir = backup_dir.resolve()
+                target = (resolved_dir / clean).resolve()
+                if target.parent != resolved_dir or not target.is_file():
+                    raise FileNotFoundError(clean)
                 return json.loads(target.read_text(encoding="utf-8"))
 
             try:
                 raw = await self.hass.async_add_executor_job(_read)
+            except FileNotFoundError as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="backup_not_found",
+                    translation_placeholders={"filename": filename},
+                ) from err
             except (OSError, ValueError) as err:
                 raise HomeAssistantError(
                     translation_domain=DOMAIN,
@@ -1067,7 +1070,8 @@ class LovelaceSync:
                 new_items = list(dict.fromkeys(mapping.get(k, k) for k in items))
                 if new_items != items:
                     self.hass.config_entries.async_update_entry(
-                        entry, options={**entry.options, CONF_ITEMS: new_items}
+                        entry,
+                        options={**entry_settings(entry), CONF_ITEMS: new_items},
                     )
                     await self.audit.async_log(
                         "items_migrated",
@@ -1089,7 +1093,8 @@ class LovelaceSync:
                         dict.fromkeys(new_key if k == old_key else k for k in items)
                     )
                     self.hass.config_entries.async_update_entry(
-                        entry, options={**entry.options, CONF_ITEMS: updated}
+                        entry,
+                        options={**entry_settings(entry), CONF_ITEMS: updated},
                     )
         finally:
             self._migrating = False

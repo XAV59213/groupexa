@@ -432,6 +432,11 @@ class GroupexaPanel extends HTMLElement {
         },
         sidebar_managed: Boolean(this._draft.sidebar_managed),
         sidebar_panels: Array.from(this._draft.sidebar_panels),
+        default_panel_managed: Boolean(this._draft.default_panel_managed),
+        default_panel: this._draft.default_panel || "",
+        priority: Number.isFinite(Number(this._draft.priority))
+          ? Number(this._draft.priority)
+          : 100,
       };
       if (group.is_admin_group) {
         delete payload.users;
@@ -1093,7 +1098,7 @@ class GroupexaPanel extends HTMLElement {
           .map((g) => {
             const active = g.entry_id === this._selectedId ? "active" : "";
             return `
-              <div class="group-item ${active}" data-select="${escapeHtml(g.entry_id)}">
+              <div class="group-item ${active}" data-select="${escapeHtml(g.entry_id)}"${g.is_admin_group ? "" : ` data-drop-group="${escapeHtml(g.entry_id)}"`}>
                 <div class="group-item-main">
                   <div class="group-name-row">
                     <span class="group-badge-icon" style="background:${escapeHtml(g.color || "#03a9f4")}">
@@ -1169,8 +1174,12 @@ class GroupexaPanel extends HTMLElement {
               const badge = u.is_admin
                 ? `<span class="tag">${escapeHtml(this._t("badge_admin"))}</span>`
                 : "";
+              const drag = checked
+                ? `<span class="drag-handle" data-drag-member="${escapeHtml(u.id)}" data-drag-label="${escapeHtml(u.name)}" title="${escapeHtml(this._t("drag_hint"))}" aria-hidden="true">⠿</span>${renderMoveSelect(u.id)}`
+                : "";
               return `
                 <label class="check-row">
+                  ${drag}
                   <input type="checkbox" data-kind="user" value="${escapeHtml(
                     u.id
                   )}" ${checked} />
@@ -1203,8 +1212,12 @@ class GroupexaPanel extends HTMLElement {
                     this._t("badge_no_user")
                   )}</span>`
                 : "";
+              const drag = checked
+                ? `<span class="drag-handle" data-drag-member="${escapeHtml(p.entity_id)}" data-drag-label="${escapeHtml(p.name)}" title="${escapeHtml(this._t("drag_hint"))}" aria-hidden="true">⠿</span>${renderMoveSelect(p.entity_id)}`
+                : "";
               return `
                 <label class="check-row">
+                  ${drag}
                   <input type="checkbox" data-kind="person" value="${escapeHtml(
                     p.entity_id
                   )}" ${checked} />
@@ -3064,6 +3077,8 @@ class GroupexaPanel extends HTMLElement {
       });
     });
     root.querySelectorAll("[data-move-member]").forEach((el) => {
+      el.addEventListener("click", (ev) => ev.stopPropagation());
+      el.addEventListener("pointerdown", (ev) => ev.stopPropagation());
       el.addEventListener("change", (ev) => {
         const val = ev.target.value;
         if (!val || !this._selectedId) return;

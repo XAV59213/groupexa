@@ -870,10 +870,12 @@ class GroupexaCard extends HTMLElement {
         const present = members.filter((m) => m.home).length;
         const total = members.length;
         const active = a.active !== false;
-        const hasSchedule = Boolean(a.schedule?.enabled);
-        const guest = a.guest || {};
-        const guestPill = guest.enabled && guest.expires_at
-          ? `<span class="sched-pill ${a.guest_expired ? "off" : "on"}">${gxEsc(gxFormatExpiresIn(hass, guest.expires_at))}</span>`
+        const hasSchedule = Boolean(a.schedule_enabled);
+        const guestExpires = a.guest_expires_at;
+        const guestExpired =
+          Boolean(guestExpires) && new Date(guestExpires).getTime() <= Date.now();
+        const guestPill = a.guest_enabled && guestExpires
+          ? `<span class="sched-pill ${guestExpired ? "off" : "on"}">${gxEsc(gxFormatExpiresIn(hass, guestExpires))}</span>`
           : "";
         const schedPill = showSchedule && hasSchedule
           ? `<span class="sched-pill ${active ? "on" : "off"}">${gxEsc(gxT(hass, active ? "active" : "inactive"))}</span>`

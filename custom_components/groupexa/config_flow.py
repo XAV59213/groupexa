@@ -24,9 +24,11 @@ from .const import (
     CONF_COLOR,
     CONF_DEFAULT_PANEL,
     CONF_DEFAULT_PANEL_MANAGED,
+    CONF_GUEST,
     CONF_ICON,
     CONF_ITEMS,
     CONF_NAME,
+    CONF_NOTIFICATIONS,
     CONF_PERSONS,
     CONF_PRIORITY,
     CONF_SCHEDULE,
@@ -41,7 +43,8 @@ from .const import (
 )
 from .localization import async_get_labels
 from .lovelace_sync import LovelaceSync, entry_settings, normalize_group_name
-from .schedule import normalize_schedule
+from .notifications import normalize_notifications
+from .schedule import normalize_guest, normalize_schedule
 
 
 def _persons_selector() -> selector.EntitySelector:
@@ -149,6 +152,10 @@ class GroupexaConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_COLOR: str(data.get(CONF_COLOR) or DEFAULT_COLOR),
                 CONF_ICON: str(data.get(CONF_ICON) or DEFAULT_ICON),
                 CONF_SCHEDULE: normalize_schedule(data.get(CONF_SCHEDULE)),
+                CONF_NOTIFICATIONS: normalize_notifications(
+                    data.get(CONF_NOTIFICATIONS)
+                ),
+                CONF_GUEST: normalize_guest(data.get(CONF_GUEST)),
             },
         )
 
@@ -250,8 +257,10 @@ class GroupexaOptionsFlow(OptionsFlow):
         admin_group = is_admin_group(entry)
 
         if user_input is not None:
-            return self.async_create_entry(
-                data={
+            # Partir des réglages effectifs pour ne pas perdre les clés absentes du formulaire.
+            options = dict(settings)
+            options.update(
+                {
                     CONF_USERS: (
                         await async_admin_ids(self.hass)
                         if admin_group
@@ -261,14 +270,11 @@ class GroupexaOptionsFlow(OptionsFlow):
                         [] if admin_group else list(user_input.get(CONF_PERSONS) or [])
                     ),
                     CONF_VIEWS: list(user_input.get(CONF_VIEWS) or []),
-                    CONF_ITEMS: settings[CONF_ITEMS],
-                    CONF_SIDEBAR_MANAGED: settings[CONF_SIDEBAR_MANAGED],
-                    CONF_SIDEBAR_PANELS: settings[CONF_SIDEBAR_PANELS],
                     CONF_COLOR: str(user_input.get(CONF_COLOR) or settings[CONF_COLOR]),
                     CONF_ICON: str(user_input.get(CONF_ICON) or settings[CONF_ICON]),
-                    CONF_SCHEDULE: settings[CONF_SCHEDULE],
                 }
             )
+            return self.async_create_entry(data=options)
 
         labels = await async_get_labels(self.hass)
         users = await self.hass.auth.async_get_users()

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.2
+
+Corrections demandées lors de la revue HACS de la v0.7.1.
+
+- **Création de groupe** : le flux du panneau conserve désormais le mode invité (`guest`) et les notifications. Un groupe créé avec le modèle Invité garde donc son expiration.
+- **Configurer** : le flux d'options repart des réglages actuels et ne modifie que les champs du formulaire. L'expiration invité, les notifications, le tableau de bord par défaut et la priorité ne sont plus effacés.
+- **Invitations et réparations** : les membres et les vues sont lus via les réglages effectifs (`entry_settings`), y compris lorsqu'ils sont encore dans `data`. Accepter une invitation n'efface plus les membres existants, et réparer une vue ou une carte ne délie plus les autres.
+- **Invitation échouée** : le login est créé avant l'utilisateur. Si le nom est déjà pris, aucun compte orphelin n'est créé ; en cas d'échec ultérieur, le compte et le login créés par la tentative sont supprimés.
+- **Panneau** : l'enregistrement envoie `default_panel_managed`, `default_panel` et `priority`. Le glisser-déposer des membres, le menu « Déplacer vers… » et la zone de retrait sont réellement affichés.
+- **Historique de présence** : l'entity_id du capteur est lu dans le registre d'entités (`{entry_id}_present_members`) au lieu de `sensor.<groupe>`.
+- **Carte Lovelace** : les badges d'horaire et d'expiration lisent `schedule_enabled`, `guest_enabled` et `guest_expires_at`.
+- **Restauration de sauvegarde** : `resolve()` et `is_file()` sont exécutés dans l'executor.
+- **Réconciliation des cartes** : la mise à jour des clés d'éléments conserve les membres et les vues stockés dans `data`.
+
 ## 0.7.1
 
 - **Distribution ZIP HACS** : `hacs.json` active `zip_release` avec `groupexa.zip`. Le workflow `release.yml` vérifie la version et joint à chaque release publiée une archive contenant le contenu de l'intégration à sa racine, sans fichiers `__pycache__` ni `.pyc`.

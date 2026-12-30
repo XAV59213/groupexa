@@ -1,4 +1,4 @@
-"""Tests 0.7.1 : zip HACS, libellés et groupe Administrateurs automatique."""
+"""Tests 0.7.2 : zip HACS, libellés et groupe Administrateurs automatique."""
 
 from __future__ import annotations
 
@@ -99,7 +99,7 @@ def test_release_zip_layout(release_root: Path, tmp_path: Path) -> None:
     assert hacs["zip_release"] is True
     assert hacs["filename"] == "groupexa.zip"
     version = load(source / "manifest.json")["version"]
-    assert version == "0.7.1"
+    assert version == "0.7.2"
 
     out = module.build(tmp_path / "one", f"v{version}", release_root)
     assert out.name == "groupexa.zip"
@@ -157,7 +157,7 @@ def test_release_script_cli(
     module = build_module()
     monkeypatch.setattr(
         "sys.argv",
-        ["build_release.py", "--tag", "v0.7.1", "--output-dir", str(tmp_path)],
+        ["build_release.py", "--tag", "v0.7.2", "--output-dir", str(tmp_path)],
     )
     module.main()
     assert (tmp_path / "groupexa.zip").is_file()

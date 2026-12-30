@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import logging
 import re
 import secrets
 import time
@@ -32,6 +33,8 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+
+_LOGGER = logging.getLogger(__name__)
 
 from .const import (
     CONF_USERS,
@@ -234,18 +237,44 @@ class InviteManager:
         rec["used_at"] = dt_util.now().isoformat()
         await self._async_save()
 
+        user = None
+        auth_added = False
         try:
+            # Créer le login d'abord : un nom déjà pris échoue avant tout compte.
+            await provider.async_add_auth(clean_user, password)  # type: ignore[attr-defined]
+            auth_added = True
             user = await self.hass.auth.async_create_user(
                 clean_name,
                 group_ids=[GROUP_ID_USER],
                 local_only=bool(rec.get("local_only", True)),
             )
-            await provider.async_add_auth(clean_user, password)  # type: ignore[attr-defined]
             creds = await provider.async_get_or_create_credentials(
                 {"username": clean_user}
             )
             await self.hass.auth.async_link_user(user, creds)
         except Exception:
+            # Ne pas laisser un compte orphelin ni un login créé par cette tentative.
+            if user is not None and not user.is_owner:
+                try:
+                    await self.hass.auth.async_remove_user(user)
+                except Exception:
+                    _LOGGER.exception(
+                        "Impossible de supprimer l'utilisateur créé par une invitation échouée"
+                    )
+            elif user is not None:
+                try:
+                    await self.hass.auth.async_deactivate_user(user)
+                except Exception:
+                    _LOGGER.exception(
+                        "Impossible de désactiver l'utilisateur créé par une invitation échouée"
+                    )
+            if auth_added:
+                try:
+                    await provider.async_remove_auth(clean_user)  # type: ignore[attr-defined]
+                except Exception:
+                    _LOGGER.exception(
+                        "Impossible de supprimer le login créé par une invitation échouée"
+                    )
             rec["used"] = False
             rec["used_at"] = None
             await self._async_save()
@@ -256,11 +285,12 @@ class InviteManager:
 
         entry = self.hass.config_entries.async_get_entry(rec["entry_id"])
         if entry is not None and not entry.data.get("admin_group"):
-            users = list(
-                dict.fromkeys([*(entry.options.get(CONF_USERS) or []), user.id])
-            )
+            from .lovelace_sync import entry_settings
+
+            settings = entry_settings(entry)
+            users = list(dict.fromkeys([*settings[CONF_USERS], user.id]))
             self.hass.config_entries.async_update_entry(
-                entry, options={**entry.options, CONF_USERS: users}
+                entry, options={**settings, CONF_USERS: users}
             )
             manager = self.hass.data.get(DOMAIN)
             if manager is not None:

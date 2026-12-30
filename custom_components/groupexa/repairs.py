@@ -53,7 +53,9 @@ class GroupexaRepairFlow(RepairsFlow):
                 else None
             )
             if entry is not None:
-                opts = dict(entry.options)
+                from .lovelace_sync import entry_settings
+
+                opts = dict(entry_settings(entry))
                 if kind == "missing_view":
                     target = self._data.get("view_key")
                     opts[CONF_VIEWS] = [
