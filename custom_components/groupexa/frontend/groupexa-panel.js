@@ -545,12 +545,14 @@ class GroupexaPanel extends HTMLElement {
   async _handleModalSubmit() {
     const modal = this._modal;
     if (!modal || this._busy) return;
+    // Lire la saisie AVANT tout re-rendu (le re-rendu recrée le champ vide).
+    const liveInput = this.shadowRoot?.getElementById("gx-modal-input");
+    if (liveInput) modal.draft = liveInput.value;
     this._busy = true;
     this._render();
     try {
       if (modal.type === "create") {
-        const input = this.shadowRoot.getElementById("gx-modal-input");
-        const name = (input?.value || "").trim();
+        const name = String(modal.draft ?? "").trim();
         const res = await this._callWS({
           type: "groupexa/group/create",
           name,
@@ -560,8 +562,7 @@ class GroupexaPanel extends HTMLElement {
         this._activeTab = "groups";
         this._showToast(this._t("toast_created", { name }));
       } else if (modal.type === "rename") {
-        const input = this.shadowRoot.getElementById("gx-modal-input");
-        const name = (input?.value || "").trim();
+        const name = String(modal.draft ?? "").trim();
         const res = await this._callWS({
           type: "groupexa/group/rename",
           entry_id: modal.entry_id,
@@ -579,8 +580,7 @@ class GroupexaPanel extends HTMLElement {
         this._applyState(res.state);
         this._showToast(this._t("toast_deleted", { name: modal.name }));
       } else if (modal.type === "duplicate") {
-        const input = this.shadowRoot.getElementById("gx-modal-input");
-        const name = (input?.value || "").trim();
+        const name = String(modal.draft ?? "").trim();
         const res = await this._callWS({
           type: "groupexa/group/duplicate",
           entry_id: modal.entry_id,
@@ -2132,7 +2132,7 @@ class GroupexaPanel extends HTMLElement {
         )}</label>
         <input id="gx-modal-input" class="text-input" type="text" placeholder="${escapeHtml(
           this._t("modal_create_placeholder")
-        )}" autofocus />
+        )}" value="${escapeHtml(m.draft ?? "")}" autofocus />
       `;
     } else if (m.type === "rename") {
       title = this._t("modal_rename_title");
@@ -2141,14 +2141,14 @@ class GroupexaPanel extends HTMLElement {
           this._t("modal_rename_label")
         )}</label>
         <input id="gx-modal-input" class="text-input" type="text" value="${escapeHtml(
-          m.name
+          m.draft ?? m.name
         )}" autofocus />
       `;
     } else if (m.type === "duplicate") {
       title = this._t("modal_duplicate_title");
       body = `
         <label class="field-label" for="gx-modal-input">${escapeHtml(this._t("modal_duplicate_label"))}</label>
-        <input id="gx-modal-input" class="input" type="text" value="${escapeHtml(m.name + " (copie)")}" />
+        <input id="gx-modal-input" class="input" type="text" value="${escapeHtml(m.draft ?? m.name + " (copie)")}" />
       `;
     } else if (m.type === "import") {
       title = this._t("modal_import_title");
@@ -3623,6 +3623,10 @@ class GroupexaPanel extends HTMLElement {
 
     root.getElementById("gx-modal-confirm")?.addEventListener("click", () => {
       this._handleModalSubmit();
+    });
+
+    root.getElementById("gx-modal-input")?.addEventListener("input", (ev) => {
+      if (this._modal) this._modal.draft = ev.target.value;
     });
 
     root.getElementById("gx-modal-input")?.addEventListener("keydown", (ev) => {

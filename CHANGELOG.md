@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.3
+
+- **Panneau** : « Nouveau groupe », « Renommer » et « Dupliquer » lisent le nom saisi avant de redessiner la fenêtre. Le nom n'est plus perdu (erreur « Le nom du groupe est obligatoire » alors qu'un nom était saisi), et il est conservé si le panneau se redessine pendant la saisie.
+
 ## 0.7.2
 
 Corrections demandées lors de la revue HACS de la v0.7.1.
