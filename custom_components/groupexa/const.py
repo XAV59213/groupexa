@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Final
 
 DOMAIN: Final = "groupexa"
-VERSION: Final = "0.7.3"
+VERSION: Final = "0.7.4"
 
 CONF_NAME: Final = "name"
 CONF_USERS: Final = "users"
