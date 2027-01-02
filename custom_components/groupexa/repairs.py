@@ -17,8 +17,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
 from .const import (
+    CONF_DEFAULT_PANEL_MANAGED,
     CONF_ITEMS,
     CONF_PERSONS,
+    CONF_SIDEBAR_MANAGED,
     CONF_VIEWS,
     DOMAIN,
 )
@@ -221,10 +223,20 @@ async def async_sync_repairs(
                     },
                 )
 
-        # Personnes sans user_id
+        # Personnes sans user_id : l'alerte ne concerne que les réglages liés aux comptes.
+        # Un groupe utilisé uniquement pour la présence n'a pas besoin de compte.
+        manages_accounts = bool(
+            settings[CONF_VIEWS]
+            or settings[CONF_ITEMS]
+            or settings[CONF_SIDEBAR_MANAGED]
+            or settings[CONF_DEFAULT_PANEL_MANAGED]
+        )
         for person_id in settings[CONF_PERSONS]:
             if manager.user_for_person(person_id) is None:
                 iid = f"person_no_user_{entry.entry_id}_{_short_hash(person_id)}"
+                if not manages_accounts:
+                    ir.async_delete_issue(hass, DOMAIN, iid)
+                    continue
                 active_ids.add(iid)
                 ir.async_create_issue(
                     hass,
