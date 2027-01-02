@@ -1,6 +1,6 @@
 # Changelog
 
-## Non publié
+## 0.7.5
 
 - **Réparations** : l'alerte « personne sans compte utilisateur » n'est créée que si le groupe gère des vues, des cartes ou sections, le menu latéral ou le tableau de bord par défaut. Pour un groupe utilisé uniquement pour la présence, l'alerte existante est supprimée.
 
