@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.4
+
+- **Sécurité** : version minimale de Home Assistant relevée à 2026.12.2 (correctif de la faille orjson).
+- **Compatibilité** : audit des dépréciations sur Home Assistant 2027.1.0b0, sans aucun usage déprécié ; les 114 tests passent en mode erreur sur les dépréciations.
+
 ## 0.7.3
 
 - **Panneau** : « Nouveau groupe », « Renommer » et « Dupliquer » lisent le nom saisi avant de redessiner la fenêtre. Le nom n'est plus perdu (erreur « Le nom du groupe est obligatoire » alors qu'un nom était saisi), et il est conservé si le panneau se redessine pendant la saisie.
