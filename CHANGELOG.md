@@ -1,5 +1,9 @@
 # Changelog
 
+## Non publié
+
+- **Réparations** : l'alerte « personne sans compte utilisateur » n'est créée que si le groupe gère des vues, des cartes ou sections, le menu latéral ou le tableau de bord par défaut. Pour un groupe utilisé uniquement pour la présence, l'alerte existante est supprimée.
+
 ## 0.7.4
 
 - **Sécurité** : version minimale de Home Assistant relevée à 2026.12.2 (correctif de la faille orjson).
